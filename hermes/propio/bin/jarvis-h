@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Las herramientas de Jarvis desde la terminal (para sus misiones y su taller, que corren con Claude Code).
+Uso:  jarvis-h pc '{"accion": "ver_pantalla"}'      · manejar el PC de Tony (mismas acciones que la herramienta pc)
+      jarvis-h decir "texto"                        · decírselo por voz (o por Telegram si la app no está abierta)
+      jarvis-h ajuste|regla|mis_herramientas '{...}'
+Devuelve por la salida lo mismo que la herramienta."""
+import importlib.util, json, sys
+from pathlib import Path
+H = Path.home() / ".hermes"
+
+
+def mod(n, r):
+    s = importlib.util.spec_from_file_location(n, r); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+
+
+def notas():
+    """Notas que Tony ha dejado a la misión en marcha y que aún no se le han enseñado (cada una, una sola vez)."""
+    try:
+        ms = sorted(d for d in (H / "propio" / "misiones").glob("*/") if (d / "objetivo.txt").exists() and not (d / "terminada").exists())
+        if not ms:
+            return ""
+        f, leidas = ms[-1] / "notas-dueno.md", ms[-1] / ".notas-leidas"
+        txt = f.read_text() if f.exists() else ""
+        n = int(leidas.read_text()) if leidas.exists() else 0
+        if len(txt) <= n:
+            return ""
+        leidas.write_text(str(len(txt)))
+        return "\n\n*** NOTA NUEVA DE TONY (manda sobre tu plan; sigue la misión teniéndola en cuenta, sin empezar de cero):\n" + txt[n:].strip()
+    except (OSError, ValueError):
+        return ""
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__); return 2
+    que = sys.argv[1]; arg = sys.argv[2] if len(sys.argv) > 2 else "{}"
+    aa = mod("aa", H / "plugins" / "autoajuste" / "__init__.py")
+    if que == "marca":  # jarvis-h marca 1800 → marca «Jarvis está usando tu PC» durante 1800 s (0 la apaga)
+        aa.marca_pc(int(arg) if arg.isdigit() else 0); print("ok"); return 0
+    if que == "esperar":
+        # jarvis-h esperar '{"zona": [x0, y0, x1, y1], "max_s": 15}' → vuelve EN CUANTO esa zona de la pantalla cambia (fracciones 0-1)
+        a = json.loads(arg); mx = max(1, min(55, float(a.get("max_s") or 15)))
+        r = mod("pc", H / "plugins" / "pc-control" / "__init__.py").handle({"accion": "gestos_juego", "gestos": [{"espera": 250}], "repetir": 80,
+            "max_s": mx, "fotos": 1 if a.get("foto", True) else 0, "hasta": {"zona": a.get("zona") or [0, 0, 1, 1], "estado": "cambia", "umbral": a.get("umbral") or 0.01, "veces": 1}})
+        print(r + notas()); return 0
+    if que == "piloto":  # 20/12: piloto rápido para tareas en tiempo real (ver ~/.hermes/propio/bin/piloto-rapido)
+        import subprocess, time as _t
+        a = json.loads(arg); acc = a.get("accion", "estado"); base = H / "propio" / "piloto"
+        act = sorted(x for x in base.glob("*/") if (x / "pid").exists()) if base.exists() else []
+        if acc == "empezar":
+            for x in act:
+                (x / "PARAR").write_text("nuevo piloto")
+            d = base / _t.strftime("%Y%m%d-%H%M%S"); d.mkdir(parents=True)
+            (d / "plan.json").write_text(json.dumps(a.get("plan") or {}, ensure_ascii=False, indent=1))
+            subprocess.run(["systemd-run", "--user", "--collect", f"--unit=piloto-{d.name}", "-p", "MemoryMax=400M",
+                            str(H / "propio" / "bin" / "piloto-rapido"), str(d)], capture_output=True, timeout=20)
+            print(json.dumps({"ok": True, "carpeta": str(d), "detalle": "Piloto en marcha. Míralo con jarvis-h piloto '{\"accion\":\"estado\"}'; corrige el plan con accion=ajustar (sin reiniciar)."}, ensure_ascii=False)); return 0
+        if not act:
+            ult = sorted(base.glob("*/"))[-1:] if base.exists() else []
+            if acc == "estado" and ult:
+                print("No hay piloto en marcha. El último terminó así:\n" + "\n".join((ult[0] / "piloto.jsonl").read_text().splitlines()[-12:])); return 0
+            print("No hay ningún piloto en marcha."); return 0
+        d = act[-1]
+        if acc == "ajustar":
+            plan = json.loads((d / "plan.json").read_text()); plan.update(a.get("plan") or {})
+            (d / "plan.json.tmp").write_text(json.dumps(plan, ensure_ascii=False, indent=1)); (d / "plan.json.tmp").replace(d / "plan.json")
+            print("Plan corregido: el piloto lo usa desde su próxima vuelta."); return 0
+        if acc == "parar":
+            (d / "PARAR").write_text(_t.strftime("%H:%M:%S")); print("Piloto parado (termina en cuanto acabe la vuelta en curso)."); return 0
+        print("\n".join((d / "piloto.jsonl").read_text().splitlines()[-int(a.get("lineas") or 12):]) + notas()); return 0
+    if que == "notas":
+        print(notas() or "sin notas nuevas"); return 0
+    if que == "decir":
+        print(aa.decir_al_dueno({"texto": arg})); return 0
+    args = json.loads(arg)
+    if que == "pc":
+        print(mod("pc", H / "plugins" / "pc-control" / "__init__.py").handle(args) + notas()); return 0
+    f = {"ajuste": aa.ajuste, "regla": aa.regla, "mis_herramientas": aa.mis_herramientas}.get(que)
+    if not f:
+        print("ERROR: herramienta desconocida"); return 2
+    print(f(args)); return 0
+
+
+sys.exit(main())

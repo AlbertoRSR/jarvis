@@ -1,0 +1,50 @@
+#!/bin/bash
+# Límite de uso de la suscripción de Claude (20/12/2026). Tony: «que tenga cuidado con el límite de 5 h: se superó y
+# el periódico no salió». Las misiones y el taller de Jarvis preguntan aquí ANTES de gastar suscripción y MIENTRAS trabajan.
+# Uso:  limite-claude medir            mide el uso real ahora (una llamada mínima a Claude) y lo guarda en .limites.json
+#       limite-claude puedo [quién]    sale 0 si se puede usar la suscripción; si no, sale 1 y dice por qué
+#       limite-claude ver              enseña los datos
+# Topes de Jarvis (cambiables con la herramienta `ajuste`: limite.h5_pct, limite.semanal_pct, limite.noche_pct):
+#   · 5 h: 80 % (el resto es de Tony) · semanal: 85 % (lo que queda hasta el 90 % es del periódico)
+#   · de 02:00 hasta que el periódico del día termine (o las 08:00): 40 % del límite de 5 h, para dejarle sitio.
+export PATH="$HOME/.local/bin:$HOME/.local/opt/node/bin:/usr/local/bin:/usr/bin:/bin"
+L="$HOME/.hermes/propio/limite/limites.json"; G="$HOME/.local/bin/guardar-limites"
+A="$HOME/.hermes/propio/ajustes.json"; D="$HOME/.hermes/propio/limite"; mkdir -p "$D"
+aj() { local v; v=$(jq -r ".limite.$1 // empty" "$A" 2>/dev/null); echo "${v:-$2}"; }
+
+medir() { # una llamada mínima (Haiku) cuya respuesta trae el uso real de las dos ventanas
+  local ult=0; [ -f "$D/medido" ] && ult=$(stat -c %Y "$D/medido")
+  [ $(( $(date +%s) - ult )) -lt "${1:-90}" ] && return 0
+  local ev; ev=$(cd "$D" && timeout 60 claude -p "ok" --model haiku --output-format stream-json --verbose --no-session-persistence 2>/dev/null \
+        | grep -m1 '"type":"rate_limit_event"')
+  [ -n "$ev" ] || { echo "$(date '+%F %T') sin dato de límites en la respuesta" >> "$D/registro.log"; return 1; }
+  jq -c '.rate_limit_info as $i | ($i.unifiedWindows // {}) as $w
+    | {rate_limits: {
+        five_hour: (if $w.five_hour then {used_percentage: ($w.five_hour.utilization*100), resets_at: $w.five_hour.resetsAt}
+                    elif $i.rateLimitType=="five_hour" then {used_percentage: ($i.utilization*100), resets_at: $i.resetsAt} else null end),
+        seven_day: (if $w.seven_day then {used_percentage: ($w.seven_day.utilization*100), resets_at: $w.seven_day.resetsAt}
+                    elif $i.rateLimitType=="seven_day" then {used_percentage: ($i.utilization*100), resets_at: $i.resetsAt} else null end)}}' <<<"$ev" 2>/dev/null | "$G"
+  touch "$D/medido"; }
+
+leer() { # deja P5 R5 PS RS (0 si la ventana ya se renovó)
+  read -r P5 R5 PS RS < <(jq -r '[(.h5_pct//0|floor),(.h5_reinicia//0|floor),(.sem_pct//0|floor),(.sem_reinicia//0|floor)]|@tsv' "$L" 2>/dev/null)
+  [ -n "$RS" ] && [ "${RS:-0}" -gt 0 ] || return 1
+  local n; n=$(date +%s); [ "$n" -ge "$R5" ] && P5=0; [ "$n" -ge "$RS" ] && PS=0; return 0; }
+
+puedo() {
+  medir 90; local fresco=$?
+  leer || { echo "no sé cuánto límite de Claude queda (sin datos): por prudencia, no uso la suscripción"; return 1; }
+  local t5 ts tn hoy hm; t5=$(aj h5_pct 80); ts=$(aj semanal_pct 85); tn=$(aj noche_pct 40); hoy=$(date +%F); hm=$((10#$(date +%H%M)))
+  # el día de la renovación, con el periódico ya hecho, lo que quede se perdería: se puede apurar
+  [ "$(date -d @"$RS" +%F)" = "$hoy" ] && [ -e "$HOME/proyectos/periodico/hemeroteca/$hoy/.terminado" ] && ts=99
+  if [ "$hm" -ge 200 ] && [ "$hm" -lt 800 ] && [ ! -e "$HOME/proyectos/periodico/hemeroteca/$hoy/.terminado" ] && [ "$P5" -ge "$tn" ]; then
+    echo "el límite de 5 h de Claude va por el $P5 % y a las 05:30 sale el periódico: de madrugada le dejo sitio (tope $tn %)"; return 1; fi
+  [ "$P5" -ge "$t5" ] && { echo "el límite de 5 h de Claude va por el $P5 % (mi tope es el $t5 %; se renueva a las $(date -d @"$R5" +%H:%M))"; return 1; }
+  [ "$PS" -ge "$ts" ] && { echo "el límite semanal de Claude va por el $PS % (mi tope es el $ts %, lo demás es del periódico; se renueva el $(date -d @"$RS" '+%d/%m a las %H:%M'))"; return 1; }
+  echo "sí: 5 h al $P5 %, semanal al $PS %$([ $fresco -ne 0 ] && echo ' (dato sin refrescar)')"; return 0; }
+
+case "$1" in
+  medir) medir 0; cat "$L";;
+  puedo) puedo; R=$?; echo "$(date '+%F %T') ${2:-?}: $([ $R -eq 0 ] && echo SI || echo NO) · 5h $P5 % · semana $PS %" >> "$D/registro.log"; exit $R;;
+  ver|"") leer; echo "5 h: $P5 % (se renueva $(date -d @"${R5:-0}" '+%d/%m %H:%M')) · semanal: $PS % (se renueva $(date -d @"${RS:-0}" '+%d/%m %H:%M')) · visto $(jq -r .visto "$L")";;
+esac

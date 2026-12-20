@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /home/usuario/.hermes/hermes-agent/.hermes/bin/hermes -p economista "$@"

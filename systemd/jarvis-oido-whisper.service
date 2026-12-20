@@ -1,0 +1,13 @@
+[Unit]
+Description=Oído de Jarvis: Whisper large-v3-turbo en la gráfica (Radeon 890M, Vulkan) para el juez en directo (solo 127.0.0.1:8790)
+After=default.target
+
+[Service]
+# sg render: el usuario de Jarvis está en el grupo render, pero su sesión de systemd arrancó antes de añadirlo.
+ExecStart=/usr/bin/sg render -c "exec nice -n 5 %h/.local/opt/whisper.cpp/build/bin/whisper-server -m %h/.local/share/oido/modelos/whispercpp/ggml-large-v3-turbo-q8_0.bin -l es --host 127.0.0.1 --port 8790 -t 4 -nt -bs 5"
+Restart=on-failure
+RestartSec=10
+MemoryMax=3G
+
+[Install]
+WantedBy=default.target

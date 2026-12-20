@@ -1,0 +1,27 @@
+# Secretos: nunca al repositorio
+.env
+.env.*
+!plantillas/.env.example
+*token*
+!**/*token*.md
+*.pass
+*.key
+*.pem
+client_secret*.json
+hud_token
+mobile_allowed
+
+# Datos, registros y copias
+*.log
+*.log.*
+*.db
+*.db-*
+*.jsonl
+*.bak*
+__pycache__/
+*.pyc
+
+# Construcción de la app
+hud/app/node_modules/
+hud/app/dist/
+hud/app/assets/*.gz

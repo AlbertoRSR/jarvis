@@ -1,0 +1,539 @@
+#!/home/usuario/.local/share/trading-py/bin/python
+"""mauricio — diario de operaciones de Tony (Quantfury). Sin IA: importa, monta operaciones, guarda explicaciones.
+
+Uso:
+  mauricio importar RUTA.pdf [--base]      importa SOLO los movimientos nuevos del PDF de Quantfury
+                                            (--base: primera importación; las operaciones ya cerradas quedan como
+                                            "histórico" y nunca se preguntan)
+  mauricio pendientes                       qué falta por explicar (entrada, añadidos/reducciones y salida)
+  mauricio explicar OP_ID --fase entrada|salida|ajuste|toda|plan --texto "..." [--mov N] [--corrige]
+                                            ajuste = un añadido o reducción parcial (N = nº del movimiento en `ver`);
+                                            toda = vale para toda la operación; plan = su plan o reglas;
+                                            --corrige sustituye lo guardado antes en esa fase (y movimiento)
+  mauricio nota --simbolo S --fase entrada|salida|ajuste|toda|plan --texto "..."   explicación ANTES de que llegue el PDF
+                                            (se une sola a la operación cuando se importe)
+  mauricio operaciones [--dias N]           operaciones recientes (por defecto 7 días)
+  mauricio posiciones                       posiciones abiertas según el último PDF
+  mauricio ver OP_ID                        detalle de una operación
+  mauricio estado-pdf                       fecha del último PDF importado
+"""
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import sys
+from zoneinfo import ZoneInfo
+
+import pypdf
+
+BASE = os.environ.get("MAURICIO_DATOS") or "/home/usuario/proyectos/trading/mauricio"
+MOV = os.path.join(BASE, "movimientos.jsonl")
+EXP = os.path.join(BASE, "explicaciones.jsonl")
+NOTAS = os.path.join(BASE, "notas.jsonl")
+OPS = os.path.join(BASE, "operaciones.json")
+ESTADO = os.path.join(BASE, "estado.json")
+IDEAS = "/home/usuario/proyectos/trading/datos/ideas.jsonl"
+MADRID = ZoneInfo("Europe/Madrid")
+UTC = dt.timezone.utc
+
+LINEA = re.compile(r"^(?P<sym>\S+) (?P<d>\d{2}/\d{2}/\d{4}) (?P<t>\d{1,2}:\d{2}:\d{2} [AP]M) UTC "
+                   r"(?P<side>BUY|SELL) \((?P<kind>open|add|reduce|close)\) (?P<rest>.+)$")
+CLASES = {"Stocks & ETFs": "acciones/ETF", "Index Futures": "futuros de índices", "Commodity Futures": "futuros de materias primas",
+          "Cryptocurrency Pairs": "cripto", "Currency Pairs": "divisas"}
+MONEDA = {"$": "USD", "€": "EUR", "₮": "USDT", "£": "GBP"}
+
+
+class Error(Exception):
+    pass
+
+
+def num(s):
+    return float(s.replace(",", "").lstrip("+-").lstrip("$€₮£"))
+
+
+def leer_jsonl(p):
+    out = []
+    if os.path.exists(p):
+        for l in open(p):
+            try:
+                out.append(json.loads(l))
+            except ValueError:
+                pass
+    return out
+
+
+def añadir_jsonl(p, obj):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "a") as f:
+        f.write(json.dumps(obj, ensure_ascii=False) + "\n")
+
+
+def parsear_pdf(ruta):
+    r = pypdf.PdfReader(ruta)
+    texto = "\n".join(p.extract_text() or "" for p in r.pages)
+    if "Trading History Report" not in texto:
+        raise Error("no parece un informe de historial de Quantfury")
+    estado_pos, clase, movs = None, None, []
+    raras = []  # líneas con fecha y BUY/SELL que no se han podido leer
+    for l in texto.splitlines():
+        l = l.strip()
+        if l == "Open Positions":
+            estado_pos = "abierta"; continue
+        if l == "Closed Positions":
+            estado_pos = "cerrada"; continue
+        if l in CLASES:
+            clase = CLASES[l]; continue
+        m = LINEA.match(l)
+        if not m:
+            if re.search(r"\d{2}/\d{2}/\d{4}", l) and re.search(r"\b(BUY|SELL)\b", l):
+                raras.append(l[:120])
+            continue
+        rest = m.group("rest")
+        pnl_m = re.search(r"\s([+-][$€₮£][\d,]+\.?\d*)$", rest)
+        pnl = num(pnl_m.group(1)) * (-1 if pnl_m.group(1).startswith("-") else 1) if pnl_m else None
+        if pnl_m:
+            rest = rest[: pnl_m.start()]
+        valor_m = re.search(r"([$€₮£])([\d,]+\.?\d*)\s*$", rest)
+        if not valor_m:
+            raras.append(l[:120])
+            continue
+        moneda = MONEDA.get(valor_m.group(1), valor_m.group(1))
+        valor = num(valor_m.group(2))
+        rest = rest[: valor_m.start()].strip()
+        toks = rest.split()
+        precio = num(toks[0])
+        cantidad = unidad = None
+        if len(toks) >= 2:
+            cantidad = num(toks[1]); unidad = " ".join(toks[2:]) or None
+        hora = dt.datetime.strptime(f"{m.group('d')} {m.group('t')}", "%d/%m/%Y %I:%M:%S %p").replace(tzinfo=UTC)
+        movs.append({"simbolo": m.group("sym"), "clase": clase, "utc": hora.isoformat(), "lado": m.group("side"),
+                     "tipo": m.group("kind"), "precio": precio, "cantidad": cantidad, "unidad": unidad,
+                     "valor": valor, "moneda": moneda, "pnl": pnl, "seccion": estado_pos})
+    if not movs:
+        raise Error("no se ha encontrado ningún movimiento en el PDF")
+    parsear_pdf.raras = raras
+    return movs
+
+
+def clave(m):
+    return f"{m['simbolo']}|{m['utc']}|{m['lado']}|{m['tipo']}|{m['precio']}|{m['cantidad']}"
+
+
+def simbolo_mercado(sym):
+    """Convierte el símbolo de Quantfury al de la herramienta `mercado` (para cruzar con el economista)."""
+    if "/" in sym:
+        a, b = sym.split("/")
+        if b in ("USDT", "USD") and a not in ("EUR", "GBP", "AUD", "NZD"):
+            return f"{a}-USD"
+        return f"{a}{b}=X"
+    fm = re.match(r"^([A-Z]+?)([FGHJKMNQUVXZ])(\d{1,2})$", sym)
+    if fm and len(sym) <= 6:
+        raiz = {"BRN": "BZ", "MES": "ES", "MNQ": "NQ"}.get(fm.group(1), fm.group(1))
+        return f"{raiz}=F"
+    return sym
+
+
+def montar(movs):
+    """Reconstruye operaciones (de apertura a cierre) por símbolo y en orden cronológico."""
+    abiertas, ops, usados = {}, [], set()
+    montar.huerfanos = []  # salidas o ampliaciones cuya apertura no está en los datos
+    for m in sorted(movs, key=lambda x: x["utc"]):
+        s = m["simbolo"]
+        if m["tipo"] == "open":
+            oid = base_id = f"{s}-{m['utc'][:16].replace(':', '').replace('-', '')}"
+            if oid in usados:  # otra apertura en el mismo minuto: se distingue por sus SEGUNDOS (no depende del orden)
+                oid = f"{base_id}-{m['utc'][17:19]}"
+                k = 2
+                while oid in usados:
+                    oid = f"{base_id}-{m['utc'][17:19]}{k}"; k += 1
+            usados.add(oid)
+            op = {"id": oid, "simbolo": s,
+                  "simbolo_mercado": simbolo_mercado(s), "clase": m["clase"],
+                  "direccion": "largo" if m["lado"] == "BUY" else "corto", "apertura_utc": m["utc"],
+                  "precio_entrada": m["precio"], "valor_entrada": m["valor"], "moneda": m["moneda"],
+                  "movimientos": [m], "pnl": 0.0, "estado": "abierta", "historico": bool(m.get("_base"))}
+            if s in abiertas:  # no debería pasar: cierra la anterior como incompleta
+                abiertas[s]["estado"] = "incompleta"
+            abiertas[s] = op; ops.append(op)
+            continue
+        op = abiertas.get(s)
+        if not op:
+            if not m.get("_base"):
+                montar.huerfanos.append(f"{s} {m['tipo']} {m['utc'][:16]}")
+            continue
+        op["movimientos"].append(m)
+        if m["tipo"] == "add":
+            op["valor_entrada"] += m["valor"]
+        if m.get("pnl") is not None:
+            op["pnl"] += m["pnl"]
+        if m["tipo"] == "close":
+            op["estado"] = "cerrada"; op["cierre_utc"] = m["utc"]; op["precio_salida"] = m["precio"]
+            del abiertas[s]
+    for op in ops:
+        ent = [x for x in op["movimientos"] if x["lado"] == op["movimientos"][0]["lado"]]
+        op["añadidos"] = sum(1 for x in op["movimientos"] if x["tipo"] == "add")
+        op["salidas_parciales"] = sum(1 for x in op["movimientos"] if x["tipo"] == "reduce")
+        # precio medio = coste total / cantidad total (si falta la cantidad, se deduce de valor / precio)
+        cant = [(x["precio"], x["cantidad"] if isinstance(x.get("cantidad"), (int, float)) and x["cantidad"] > 0
+                 else (x["valor"] / x["precio"] if x.get("precio") else 0)) for x in ent]
+        tot = sum(q for _, q in cant)
+        op["precio_medio_entrada"] = (sum(pr * q for pr, q in cant) / tot) if tot else op["precio_entrada"]
+        op["pnl"] = round(op["pnl"], 2)
+        op["pnl_%_nominal"] = round(100 * op["pnl"] / op["valor_entrada"], 3) if op["valor_entrada"] and op["estado"] == "cerrada" else None
+        a = dt.datetime.fromisoformat(op["apertura_utc"])
+        op["apertura_madrid"] = a.astimezone(MADRID).strftime("%Y-%m-%d %H:%M")
+        if op.get("cierre_utc"):
+            c = dt.datetime.fromisoformat(op["cierre_utc"])
+            op["cierre_madrid"] = c.astimezone(MADRID).strftime("%Y-%m-%d %H:%M")
+            op["duracion_min"] = round((c - a).total_seconds() / 60)
+        op["idea_economista"] = cruzar(op)
+    return ops
+
+
+def cruzar(op):
+    """¿Coincide con una idea registrada del economista (mismo activo y dirección, dentro de su plazo)?"""
+    dia = op["apertura_madrid"][:10]
+    d = "alcista" if op["direccion"] == "largo" else "bajista"
+    for i in leer_jsonl(IDEAS):
+        if i["simbolo"] == op["simbolo_mercado"] and i["direccion"] == d and i["fecha"] <= dia <= i["hasta"]:
+            return i["id"]
+    return None
+
+
+FASES = ("entrada", "salida", "ajuste", "toda", "plan")
+# Fases: entrada / salida (de la operación entera); ajuste (un añadido o una reducción parcial concreta: lleva "mov");
+# toda (una explicación que vale para TODA la operación: entrada, ajustes y salida, p. ej. "fue emocional");
+# plan (su plan, reglas o condiciones sobre la operación: no cuenta como explicación, pero se guarda para aprender).
+AJUSTES_DESDE = "2026-11-09T00:00"  # los añadidos/reducciones anteriores se explicaron de forma general: no se preguntan
+
+
+def explicaciones():
+    """{op_id: {fase: [explicación, explicación…]}} — se ACUMULAN; una con "sustituye" borra las anteriores de esa
+    misma fase (y movimiento): así se corrige un error sin perder el historial del archivo."""
+    out = {}
+    for e in leer_jsonl(EXP):
+        lst = out.setdefault(e["op_id"], {}).setdefault(e["fase"], [])
+        if e.get("sustituye"):
+            lst[:] = [x for x in lst if x.get("mov") != e.get("mov")]
+        lst.append(e)
+    return out
+
+
+def ajustes(o):
+    """[(nº en `ver`, movimiento)] de los añadidos y reducciones parciales de una operación."""
+    return [(i, m) for i, m in enumerate(o["movimientos"], 1) if m["tipo"] in ("add", "reduce")]
+
+
+def nombre_ajuste(i, m):
+    t = dt.datetime.fromisoformat(m["utc"]).astimezone(MADRID).strftime("%d/%m %H:%M")
+    return f"{'añadido' if m['tipo'] == 'add' else 'reducción parcial'} nº{i} ({t}, {m['precio']:g}, {m['valor']:g} {m['moneda']})"
+
+
+def faltan(o, e):
+    """Qué le falta por explicar a una operación (lista de textos)."""
+    if "toda" in e:
+        return []
+    f = []
+    if "entrada" not in e:
+        f.append("entrada")
+    hechos = {x.get("mov") for x in e.get("ajuste", [])}
+    f += [nombre_ajuste(i, m) for i, m in ajustes(o) if m["utc"] >= AJUSTES_DESDE and m["utc"] not in hechos]
+    if o["estado"] == "cerrada" and "salida" not in e:
+        f.append("salida")
+    return f
+
+
+def es_no_operada(n):
+    """Notas de algo en lo que Tony NO entró: se guardan para aprender, pero no pertenecen a ninguna operación."""
+    return bool(n.get("no_operada")) or n.get("texto", "").strip().upper().startswith(("NO ENTRÓ", "NO ENTRO"))
+
+
+def cargar_ops():
+    if not os.path.exists(OPS):
+        raise Error("todavía no se ha importado ningún PDF")
+    return json.load(open(OPS))
+
+
+def mismo_simbolo(o, sim):
+    return o["simbolo"].upper() == sim or o["simbolo_mercado"].upper() == sim or o["simbolo"].split("/")[0].upper() == sim
+
+
+def unir_notas(ops):
+    """Une las notas dadas antes del PDF con su operación del mismo símbolo, buscando entre 12 h antes y 48 h después
+    de la nota: entrada → apertura; salida → cierre; ajuste → un añadido o reducción aún sin explicar; plan/toda →
+    operación viva en ese momento. Si hay varias posibles no se adivina (Mauricio pregunta). Devuelve las uniones."""
+    hechas, exp, ambiguas = [], explicaciones(), {}
+    for n in leer_jsonl(NOTAS):
+        if n.get("unida") or es_no_operada(n):
+            continue
+        t = dt.datetime.fromisoformat(n["fecha"])
+        lo, hi = t - dt.timedelta(hours=12), t + dt.timedelta(hours=48)
+        en = lambda x: x is not None and lo <= dt.datetime.fromisoformat(x) <= hi
+        mias = [o for o in ops if mismo_simbolo(o, n["simbolo"]) and not o.get("historico")]
+        fase = n.get("fase", "entrada")
+        if fase == "entrada":
+            cands = [(o, None) for o in mias if en(o.get("apertura_utc"))]
+        elif fase == "salida":
+            cands = [(o, None) for o in mias if en(o.get("cierre_utc"))]
+        elif fase == "ajuste":
+            cands = [(o, (i, m)) for o in mias for i, m in ajustes(o) if en(m["utc"])
+                     and m["utc"] not in {x.get("mov") for x in exp.get(o["id"], {}).get("ajuste", [])}]
+        else:  # plan / toda: la operación que estaba viva (o se abrió poco después)
+            cands = [(o, None) for o in mias if dt.datetime.fromisoformat(o["apertura_utc"]) <= hi
+                     and (not o.get("cierre_utc") or dt.datetime.fromisoformat(o["cierre_utc"]) >= lo)]
+        if len(cands) > 1:
+            ambiguas[(n["fecha"], n["texto"])] = [o["id"] + (f" movimiento {x[0]}" if x else "") for o, x in cands]
+            continue
+        if cands:
+            o, x = cands[0]
+            reg = {"op_id": o["id"], "fase": fase, "texto": n["texto"], "fecha": n["fecha"], "origen": "nota"}
+            if x:
+                reg["mov"] = x[1]["utc"]
+            ya = any(e.get("op_id") == o["id"] and e.get("texto") == n["texto"] and e.get("fecha") == n["fecha"]
+                     for e in leer_jsonl(EXP))  # si una caída dejó la explicación escrita, no se duplica
+            if not ya:
+                añadir_jsonl(EXP, reg)
+                exp.setdefault(o["id"], {}).setdefault(fase, []).append(reg)
+            n["unida"] = o["id"]; hechas.append((n, o))
+    if hechas or ambiguas:
+        todas = leer_jsonl(NOTAS)
+        for x in todas:
+            if (x["fecha"], x["texto"]) in ambiguas:
+                x["candidatas"] = ambiguas[(x["fecha"], x["texto"])]
+            for n, o in hechas:
+                if x["fecha"] == n["fecha"] and x["texto"] == n["texto"]:
+                    x["unida"] = o["id"]; x.pop("candidatas", None)
+        with open(NOTAS, "w") as f:
+            for x in todas:
+                f.write(json.dumps(x, ensure_ascii=False) + "\n")
+    return hechas
+
+
+def linea_op(o, exp=None):
+    exp = exp or {}
+    pnl = f"{o['pnl']:+.2f} {o['moneda']}" if o["estado"] == "cerrada" else "abierta"
+    dur = f" · {o['duracion_min']} min" if o.get("duracion_min") is not None else ""
+    marcas = []
+    if o.get("idea_economista"):
+        marcas.append(f"idea del economista {o['idea_economista']}")
+    if o["añadidos"] or o.get("salidas_parciales"):
+        marcas.append(f"{o['añadidos']} añadido(s), {o.get('salidas_parciales', 0)} reducción(es) parcial(es)")
+    e = exp.get(o["id"], {})
+    expl = "explicada" if not faltan(o, e) else ("A MEDIAS" if e else "SIN EXPLICAR")
+    if o.get("historico"):
+        expl = "histórico"
+    return (f"{o['id']} · {o['simbolo']} {o['direccion']} · {o['apertura_madrid']} → {o.get('cierre_madrid', '…')}{dur} · "
+            f"entrada {o['precio_medio_entrada']:g} · {pnl} · {expl}" + (" · " + ", ".join(marcas) if marcas else ""))
+
+
+def cmd_importar(ruta, base):
+    movs = parsear_pdf(ruta)
+    previos = leer_jsonl(MOV)
+    if base and previos:
+        raise Error("ya hay datos importados: --base solo sirve para la primera vez")
+    vistos = {clave(m) for m in previos}
+    nuevos = [m for m in movs if clave(m) not in vistos]
+    for m in nuevos:
+        if base and m["seccion"] == "cerrada":
+            m["_base"] = True
+        añadir_jsonl(MOV, m)
+    os.makedirs(os.path.join(BASE, "pdf"), exist_ok=True)
+    shutil.copy(ruta, os.path.join(BASE, "pdf", f"{dt.date.today().isoformat()}-quantfury.pdf"))
+    todos = leer_jsonl(MOV)
+    ops = montar(todos)
+    with open(OPS, "w") as f:
+        json.dump(ops, f, ensure_ascii=False, indent=1)
+    json.dump({"ultimo_pdf": dt.datetime.now(MADRID).isoformat(timespec="minutes"), "movimientos": len(todos)},
+              open(ESTADO, "w"))
+    unidas = unir_notas(ops)
+    nuevas_ids = {m["simbolo"] + m["utc"] for m in nuevos}
+    afectadas = [o for o in ops if any(x["simbolo"] + x["utc"] in nuevas_ids for x in o["movimientos"]) and not o.get("historico")]
+    anom = [f"línea que parece un movimiento y no se ha podido leer: {x}" for x in getattr(parsear_pdf, "raras", [])]
+    anom += [f"salida o ampliación sin su apertura en los datos: {x}" for x in getattr(montar, "huerfanos", [])]
+    pdf_abiertas = {m["simbolo"] for m in movs if m.get("seccion") == "abierta"}
+    mis_abiertas = {o["simbolo"] for o in ops if o["estado"] == "abierta"}
+    if pdf_abiertas - mis_abiertas:
+        anom.append(f"el PDF tiene posiciones abiertas que no cuadran: {', '.join(sorted(pdf_abiertas - mis_abiertas))}")
+    if mis_abiertas - pdf_abiertas:
+        anom.append(f"figuran abiertas pero el PDF no las tiene como abiertas: {', '.join(sorted(mis_abiertas - pdf_abiertas))}")
+    est = json.load(open(ESTADO)); est["anomalias"] = anom; json.dump(est, open(ESTADO, "w"))
+    if anom:
+        print(f"⚠ IMPORTACIÓN CON {len(anom)} ANOMALÍA(S): revisa antes de fiarte de estos datos y díselo a Tony.")
+        for x in anom[:15]:
+            print("   - " + x)
+    print(f"PDF importado: {len(movs)} movimientos en el PDF, {len(nuevos)} nuevos." + (" (Importación base: lo cerrado queda como histórico.)" if base else ""))
+    if afectadas:
+        exp = explicaciones()
+        print("Operaciones nuevas o actualizadas:")
+        for o in afectadas:
+            print("  " + linea_op(o, exp))
+    for n, o in unidas:
+        print(f"Nota de {n['simbolo']} ({n['fase']}) unida a {o['id']}.")
+    cmd_pendientes()
+
+
+def cmd_pendientes():
+    ops, exp = cargar_ops(), explicaciones()
+    falta = []
+    for o in ops:
+        if o.get("historico") or o["estado"] == "incompleta":
+            continue
+        f = faltan(o, exp.get(o["id"], {}))
+        if f:
+            falta.append((o, f))
+    notas = leer_jsonl(NOTAS)
+    sueltas = [n for n in notas if not n.get("unida") and not n.get("descartada") and not es_no_operada(n)]
+    no_op = [n for n in notas if es_no_operada(n)]
+    if not falta:
+        print("No hay operaciones pendientes de explicar.")
+    else:
+        print(f"PENDIENTES DE EXPLICAR ({len(falta)}) — antes de preguntar, mira con `ver` lo que Tony ya contó:")
+        for o, f in falta:
+            print(f"  - {linea_op(o, exp)} → falta: {'; '.join(f)}")
+    if no_op:
+        print(f"Decisiones de NO operar guardadas: {len(no_op)} (no se asocian a ninguna operación).")
+    dudosas = [n for n in sueltas if n.get("candidatas")]
+    for n in dudosas:
+        print(f"NOTA SIN ASIGNAR ({n['simbolo']} {n['fase']}, {n['fecha'][:16]}): «{n['texto'][:80]}» → puede ser de "
+              f"{' o '.join(n['candidatas'])}. Pregúntale a Tony cuál y guárdala con `explicar`.")
+    sueltas = [n for n in sueltas if not n.get("candidatas")]
+    if sueltas:
+        print(f"Notas esperando a su operación en el PDF ({len(sueltas)}): " +
+              "; ".join(f"{n['simbolo']} {n['fase']} del {n['fecha'][:16]}" for n in sueltas))
+
+
+def cmd_explicar(op_id, fase, texto, mov=None, corrige=False):
+    if fase not in FASES:
+        raise Error("fase debe ser entrada, salida, ajuste, toda o plan")
+    if not texto.strip():
+        raise Error("falta el texto")
+    ops = {o["id"]: o for o in cargar_ops()}
+    if op_id not in ops:
+        raise Error(f"no existe la operación {op_id}; mira `mauricio pendientes` u `operaciones`")
+    o = ops[op_id]
+    if fase == "salida" and o["estado"] != "cerrada":
+        raise Error("esa operación sigue abierta: si ha quitado una parte, es fase 'ajuste' (con su movimiento); "
+                    "si la ha cerrado del todo y aún no está en el PDF, guárdalo como nota de salida")
+    reg = {"op_id": op_id, "fase": fase, "texto": texto.strip(), "fecha": dt.datetime.now(MADRID).isoformat(timespec="minutes"),
+           "origen": "dueno"}
+    que = fase
+    if fase == "ajuste":
+        aj = dict(ajustes(o))
+        if mov is None:
+            hechos = {x.get("mov") for x in explicaciones().get(op_id, {}).get("ajuste", [])}
+            libres = [i for i, m in aj.items() if m["utc"] not in hechos]
+            if len(libres) != 1:
+                raise Error("di qué movimiento es (nº de `ver`): " + "; ".join(nombre_ajuste(i, m) for i, m in aj.items())
+                            if aj else "esta operación no tiene añadidos ni reducciones en el PDF (si es nuevo, guárdalo como nota de ajuste)")
+            mov = libres[0]
+        if mov not in aj:
+            raise Error(f"el movimiento {mov} no es un añadido ni una reducción; mira `ver {op_id}`")
+        reg["mov"] = aj[mov]["utc"]; que = nombre_ajuste(mov, aj[mov])
+    if corrige:
+        reg["sustituye"] = True
+    añadir_jsonl(EXP, reg)
+    print(f"GUARDADO: {que} de {op_id}" + (" (CORRIGE y sustituye lo anterior de esa fase)" if corrige else "") + ".")
+
+
+def cmd_nota(simbolo, fase, texto):
+    if fase not in FASES:
+        raise Error("fase debe ser entrada, salida, ajuste, toda o plan")
+    n = {"simbolo": simbolo.upper(), "fase": fase, "texto": texto.strip(), "fecha": dt.datetime.now(UTC).isoformat(timespec="seconds")}
+    if es_no_operada(n):
+        n["no_operada"] = True
+        añadir_jsonl(NOTAS, n)
+        print(f"GUARDADO como decisión de NO operar en {n['simbolo']} (no se unirá a ninguna operación)."); return
+    añadir_jsonl(NOTAS, n)
+    if os.path.exists(OPS):
+        unidas = unir_notas(cargar_ops())
+        if unidas:
+            print(f"GUARDADO y unido ya a {unidas[0][1]['id']}."); return
+    print(f"GUARDADO como nota de {fase} de {n['simbolo']}: se unirá a la operación cuando llegue el PDF.")
+
+
+def cmd_operaciones(dias):
+    ops, exp = cargar_ops(), explicaciones()
+    desde = (dt.datetime.now(MADRID) - dt.timedelta(days=dias)).strftime("%Y-%m-%d")
+    sel = [o for o in ops if not o.get("historico") and (o["apertura_madrid"][:10] >= desde or o["estado"] == "abierta")]
+    print(f"Operaciones (últimos {dias} días y abiertas): {len(sel)}")
+    for o in sel:
+        print("  " + linea_op(o, exp))
+
+
+def cmd_ver(op_id):
+    o = {x["id"]: x for x in cargar_ops()}.get(op_id)
+    if not o:
+        raise Error(f"no existe la operación {op_id}")
+    e = explicaciones().get(op_id, {})
+    print(linea_op(o, {op_id: e}))
+    por_mov = {}
+    for x in e.get("ajuste", []):
+        por_mov.setdefault(x.get("mov"), []).append(x)
+    for f, tit in (("plan", "Plan / reglas"), ("toda", "Por qué (toda la operación)"), ("entrada", "Por qué (entrada)")):
+        for x in e.get(f, []):
+            print(f"   {tit}: {x['texto']}  [{x['origen']}, {x['fecha'][:16]}]")
+    print("   Movimientos (nº · hora Madrid):")
+    for i, m in enumerate(o["movimientos"], 1):
+        t = dt.datetime.fromisoformat(m["utc"]).astimezone(MADRID).strftime("%d/%m %H:%M")
+        print(f"   {i}. {t} {m['lado']} ({m['tipo']}) {m['precio']:g} · {m['cantidad'] or ''} {m['unidad'] or ''} · valor {m['valor']:g} {m['moneda']}"
+              + (f" · {m['pnl']:+.2f}" if m.get("pnl") is not None else ""))
+        for x in por_mov.get(m["utc"], []):
+            print(f"      Por qué: {x['texto']}  [{x['origen']}, {x['fecha'][:16]}]")
+    for x in e.get("salida", []):
+        print(f"   Por qué (salida): {x['texto']}  [{x['origen']}, {x['fecha'][:16]}]")
+    f = faltan(o, e)
+    if f and not o.get("historico"):
+        print(f"   Falta: {'; '.join(f)}")
+
+
+def main(a):
+    if len(a) < 2 or a[1] in ("-h", "--help"):
+        print(__doc__); return 0
+    # Un solo Mauricio escribiendo a la vez: importar, notas y explicaciones no se pisan (revisión Codex #20).
+    import fcntl
+    os.makedirs(BASE, exist_ok=True)
+    _cerrojo = open(os.path.join(BASE, ".cerrojo"), "w")
+    fcntl.flock(_cerrojo, fcntl.LOCK_EX)
+
+    def opt(k, d=None):
+        if f"--{k}" in a:
+            i = a.index(f"--{k}"); vals = []
+            for x in a[i + 1:]:
+                if x.startswith("--"):
+                    break
+                vals.append(x)
+            return " ".join(vals)
+        return d
+    try:
+        c = a[1]
+        if c == "importar":
+            cmd_importar(a[2], "--base" in a)
+        elif c == "pendientes":
+            cmd_pendientes()
+        elif c == "explicar":
+            mv = opt("mov")
+            cmd_explicar(a[2], opt("fase"), opt("texto") or "", int(mv) if mv else None, "--corrige" in a)
+        elif c == "nota":
+            cmd_nota(opt("simbolo") or "", opt("fase"), opt("texto") or "")
+        elif c == "operaciones":
+            cmd_operaciones(int(opt("dias", "7")))
+        elif c == "posiciones":
+            ops, exp = cargar_ops(), explicaciones()
+            ab = [o for o in ops if o["estado"] == "abierta"]
+            print(f"Posiciones abiertas según el último PDF: {len(ab)}")
+            for o in ab:
+                print("  " + linea_op(o, exp))
+        elif c == "ver":
+            cmd_ver(a[2])
+        elif c == "estado-pdf":
+            print(json.dumps(json.load(open(ESTADO)) if os.path.exists(ESTADO) else {"ultimo_pdf": None}))
+        else:
+            print(__doc__); return 2
+    except (Error, IndexError, FileNotFoundError) as e:
+        print(f"ERROR: {e}"); return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

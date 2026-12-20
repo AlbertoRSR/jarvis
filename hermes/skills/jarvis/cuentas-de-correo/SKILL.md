@@ -1,0 +1,20 @@
+---
+name: cuentas-de-correo
+description: Las tres cuentas de correo de Tony (Gmail, MiNegocio y MiProyecto), cómo leerlas con google-workspace y himalaya, y cómo dar fechas y horas. Cárgala antes de leer, buscar o preparar cualquier correo, o cuando pregunte por novedades de un proyecto.
+---
+
+# Cuentas de correo
+
+- **Gmail:** principal, con la skill google-workspace. Los correos de la universidad llegan reenviados con la etiqueta de la universidad.
+- **negocio@ejemplo.com** (himalaya, cuenta `negocio`): su negocio MiNegocio. **SOLO LECTURA**: nunca muevas, borres, marques, archives ni modifiques mensajes.
+- **proyecto@ejemplo.com** (himalaya, cuenta `proyecto`): su proyecto MiProyecto. Leer y enviar; enviar requiere siempre su confirmación explícita. "El correo de MiProyecto" es esta cuenta.
+- En himalaya la cuenta por defecto es `negocio`: pon siempre `--account negocio` o `--account proyecto`.
+- Fechas y horas: usa `fecha_local` en Gmail y la columna DATE de `himalaya envelope list` (ya en hora local). No conviertas a mano la cabecera `Date:`. Para "hoy", "ayer" o "a las…", compárala con la fecha y hora del mensaje de Tony.
+- Enviar con ADJUNTO desde Gmail: `google_api.py gmail send` no tiene opción de adjuntos. Usa Python desde la carpeta de scripts de google-workspace: `import google_api as g; s=g.build_service('gmail','v1')`, construye un `EmailMessage` con `add_attachment(bytes, maintype, subtype, filename)` y envíalo con `s.users().messages().send(userId='me', body={'raw': base64.urlsafe_b64encode(m.as_bytes()).decode()})`. Mandárselo a su propio Gmail no necesita confirmación; a otras personas, sí.
+- PDF desde HTML: si `chromium` no está en el PATH, crea un venv en el scratch, `pip install weasyprint` y `weasyprint in.html out.pdf` (los avisos de HarfBuzz son inofensivos). Revisa el resultado renderizando páginas (pymupdf) y mirándolas con vision_analyze antes de enviarlo.
+- Informe de investigación por mail: el becario busca y guarda `~/proyectos/<tema>/informe.md` (URLs y ⚠️ en lo no verificado); léelo tú, conviértelo a PDF (el módulo `markdown` puede faltar: instálalo en el mismo venv de weasyprint) y envíalo a su Gmail con adjunto. En el mensaje a Tony resume lo mejor y lo no verificado.
+- Novedades de un proyecto: primero tu memoria y después el correo de ese proyecto, Enviados incluidos (MiProyecto → proyecto; MiNegocio → negocio; universidad → Gmail, etiqueta de la universidad).
+- **Correo de la universidad / Moodle:** Tony da permiso permanente para abrir y leer cualquier mensaje de la universidad. Los avisos de Moodle (foros de asignaturas, laboratorio) llegan al Gmail con etiqueta de la universidad y remitente «… (vía MOODLE universidad - OFICIALES …)». Buscar: `google_api.py gmail search "label:universidad newer_than:45d (examen OR laboratorio OR <asignatura>)" --max 20` (filtra con grep los campos from/subject/fecha_local/snippet) y leer el cuerpo con `gmail get <id>`. El snippet suele cortar la fecha/hora: abre el mensaje antes de afirmar nada.
+- **Fechas de exámenes:** lo que Tony dicta puede ser parcial (p. ej. dos exámenes distintos del mismo día mezclados en uno). Contrasta con correo/Moodle o con la captura que mande y, si difiere, corrige `~/proyectos/estudios/examenes.md` y el calendario. Google Calendar no se edita con google_api.py: `calendar delete <id>` y `calendar create --summary --start --end --description` (ISO con +01:00); crea eventos separados por examen y marca en la descripción si la hora/duración es estimada.
+- Si la hora o el aula aún no están publicadas, crea un `vigilante_correo` (gmail, etiqueta de la universidad, modo todos, texto con palabras clave de la prueba, cada 15 min, caduca en unos días) con `accion` que incluya el id del evento, qué actualizar (calendario + examenes.md) y avisar por Telegram; Tony ya aprobó actualizar sin volver a preguntar.
+- Para enterarse sin preguntar (lo importante de un buzón, cuando conteste alguien, cada cierto tiempo) están los vigilantes de correo (`vigilante_correo`); si hay que hacer algo cuando llegue, ponlo en su `accion`.

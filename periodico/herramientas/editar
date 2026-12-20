@@ -1,0 +1,53 @@
+#!/bin/bash
+# Lanza al redactor del periódico (Claude Opus, suscripción). Lo llama el timer periodico.timer a las 05:30.
+# Uso: editar [--forzar]   (--forzar ignora los límites de uso)
+export PATH="$HOME/.local/bin:$HOME/.local/opt/node/bin:/usr/local/bin:/usr/bin:/bin"
+RAIZ="$HOME/proyectos/periodico"; cd "$RAIZ" || exit 1
+F=$(date +%F); ED="hemeroteca/$F"; LOG="$RAIZ/editar.log"; mkdir -p "$ED"
+LIM5=80; LIMSEM=90   # el periódico tiene su propio tope semanal
+echo "=== $(date '+%F %T') edición $F" >> "$LOG"
+# al terminar (con o sin periódico) deja la marca .terminado (el control de límites la usa)
+trap 'touch "$RAIZ/$ED/.terminado"' EXIT
+# Límites (19/12): si están altos, reintenta cada 10 min hasta las 07:30 (para llegar a las 9:00 de Jarvis) (el jueves a las 07:00 se renueva el semanal).
+# La víspera de la renovación el límite que quede se pierde, así que se aguanta hasta el 99 %.
+limites_altos() {
+  "$HOME/.hermes/propio/bin/limite-claude" medir >/dev/null 2>&1   # 20/12: dato real de ahora (el archivo podía estar viejo)
+  [ -f "$HOME/.hermes/propio/limite/limites.json" ] || return 1
+  read P5 R5 PS RS < <(jq -r '[.h5_pct//0,.h5_reinicia//0,.sem_pct//0,.sem_reinicia//0]|@tsv' "$HOME/.hermes/propio/limite/limites.json")
+  local AHORA=$(date +%s) tope=$LIMSEM; [ "${R5:-0}" -lt "$AHORA" ] && P5=0; [ "${RS:-0}" -lt "$AHORA" ] && PS=0
+  [ "${RS:-0}" -gt "$AHORA" ] && [ "$(date -d @"$RS" +%F)" = "$(date +%F)" ] && tope=99
+  [ "${P5%%.*}" -ge $LIM5 ] || [ "${PS%%.*}" -ge $tope ]; }
+if [ "$1" != "--forzar" ]; then
+  while limites_altos; do
+    if [ "$(date +%H%M)" -ge 0730 ]; then
+      echo "límites altos (5 h $P5 %, semana $PS %): hoy no hay periódico; Jarvis manda el resumen antiguo" >> "$LOG"
+      echo "Hoy no hay periódico: el límite de uso está alto (5 h $P5 %, semanal $PS %)." > "$ED/NO-HAY.txt"
+      exit 0
+    fi
+    echo "$(date +%T) límites altos (5 h $P5 %, semana $PS %): reintento en 10 min" >> "$LOG"; sleep 600
+  done
+fi
+PROMPT="Prepara la edición de hoy ($F) de El Diario de Tony siguiendo CLAUDE.md al pie de la letra, de principio a fin, sin preguntar nada (nadie te va a contestar: estás solo). Hora de inicio: $(date '+%H:%M')."
+timeout 3h claude -p "$PROMPT" --model opus --effort high --permission-mode auto \
+  --add-dir "$HOME/.hermes/cron/output" \
+  --output-format text >> "$LOG" 2>&1
+RC=$?
+echo "fin rc=$RC $(date '+%T')" >> "$LOG"
+# 20/12: ese día el límite de 5 h se agotó a mitad (05:48) y no hubo periódico. Si pasa, se espera a la renovación y se
+# reintenta UNA vez, siempre que la renovación llegue antes de las 08:00 (Jarvis lo manda a las 9:00).
+if [ ! -s "$ED/periodico.pdf" ] && tail -n 5 "$LOG" | grep -q -i "hit your .*limit"; then
+  "$HOME/.hermes/propio/bin/limite-claude" medir >/dev/null 2>&1
+  R5=$(jq -r '.h5_reinicia//0|floor' "$HOME/.hermes/propio/limite/limites.json"); ESPERA=$(( R5 - $(date +%s) + 90 ))
+  if [ "$ESPERA" -gt 0 ] && [ "$ESPERA" -lt 10800 ] && [ "$(date -d @"$R5" +%H%M)" -le 0800 ]; then
+    echo "límite agotado a mitad: espero a la renovación ($(date -d @"$R5" +%H:%M)) y reintento" >> "$LOG"; sleep "$ESPERA"
+    timeout 3h claude -p "$PROMPT (Reintento: una primera pasada se cortó a mitad por el límite de uso; aprovecha lo que ya haya en $ED.)" --model opus --effort high --permission-mode auto \
+      --add-dir "$HOME/.hermes/cron/output" \
+      --output-format text >> "$LOG" 2>&1
+    RC=$?; echo "fin del reintento rc=$RC $(date '+%T')" >> "$LOG"
+  else
+    echo "límite agotado a mitad y la renovación ($(date -d @"$R5" +%H:%M)) llega tarde: sin reintento" >> "$LOG"
+  fi
+fi
+if [ ! -s "$ED/periodico.pdf" ]; then
+  echo "El redactor terminó (código $RC) sin PDF." > "$ED/NO-HAY.txt"
+fi

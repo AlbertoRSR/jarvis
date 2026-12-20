@@ -1,0 +1,14 @@
+[Unit]
+Description=Chat de mantenimiento Jarvis-General siempre vivo (tmux -L jarvisgeneral + Remote Control «Jarvis-General»)
+After=network-online.target
+
+[Service]
+Type=forking
+Environment=TERM=xterm-256color
+ExecStart=/usr/bin/tmux -L jarvisgeneral new-session -d -s jarvisgeneral -x 200 -y 50 %h/jarvis-hud/claude-siempre/bucle-general.sh
+ExecStop=/usr/bin/tmux -L jarvisgeneral kill-session -t jarvisgeneral
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

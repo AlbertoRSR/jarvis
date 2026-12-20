@@ -1,0 +1,9 @@
+name: mercado
+version: "1.0"
+description: "Datos de mercado de solo lectura (Alpaca, EODHD, Binance, FRED, Finnhub) mediante ~/.local/bin/mercado. Opciones cerradas, sin comandos libres."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - mercado

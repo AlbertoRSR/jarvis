@@ -1,0 +1,9 @@
+name: html-pdf
+version: "1.0"
+description: "Convierte un HTML maquetado en PDF (chromium sin ventana) y saca una imagen por página para revisarlo con vision. El programa ~/.hermes/scripts/html_a_pdf.py hace los pasos fijos."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - html_a_pdf

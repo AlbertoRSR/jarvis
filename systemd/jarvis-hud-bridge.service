@@ -1,0 +1,12 @@
+[Unit]
+Description=Jarvis HUD - puente local (solo 127.0.0.1)
+After=hermes-gateway.service
+
+[Service]
+Environment=HERMES_HOME=/home/usuario/.hermes
+ExecStart=@HERMES_PYTHON@ -I /home/usuario/jarvis-hud/server/bridge.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

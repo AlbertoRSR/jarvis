@@ -1,0 +1,14 @@
+[Unit]
+Description=Oído de Jarvis: juez en modo sombra (apunta, no actúa)
+
+[Service]
+Environment=HF_HOME=/home/usuario/.local/share/oido/hf
+WorkingDirectory=/home/usuario/.local/share/oido/programa
+ExecStart=/home/usuario/.local/share/oido/venv/bin/python sombra.py
+Nice=10
+MemoryMax=4G
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target

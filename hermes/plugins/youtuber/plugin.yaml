@@ -1,0 +1,9 @@
+name: youtuber
+version: "1.0"
+description: "Resúmenes en PDF de vídeos y listas de YouTube mediante ~/.local/bin/youtuber (Gemini transcribe, Claude redacta). Opciones cerradas, sin comandos libres."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - youtuber

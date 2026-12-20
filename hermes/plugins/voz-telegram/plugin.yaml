@@ -1,0 +1,5 @@
+name: voz-telegram
+version: "1.0"
+description: "Coordina a Jarvis cuando Tony habla a la vez por voz (widget) y por Telegram: Telegram calla lo que pertenece a la voz y la voz ve lo que Tony escribe por Telegram."
+hooks:
+  - pre_llm_call

@@ -1,0 +1,13 @@
+[Unit]
+Description=Jarvis: pendientes, vigilantes de correo, filtro del tablero y aviso de saldo (sin IA salvo importancia)
+
+[Service]
+Type=oneshot
+Environment=PATH=/home/usuario/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUTF8=1
+Environment=LANG=C.UTF-8
+ExecStart=/usr/bin/python3 -I /home/usuario/.hermes/scripts/cada_minuto.py
+TimeoutStartSec=15min
+Nice=5
+# Los pendientes lanzan a Jarvis en segundo plano: que systemd no lo mate al terminar la vuelta.
+KillMode=process

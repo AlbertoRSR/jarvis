@@ -1,0 +1,9 @@
+[Unit]
+Description=Jarvis: comprobaciones de cada minuto
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

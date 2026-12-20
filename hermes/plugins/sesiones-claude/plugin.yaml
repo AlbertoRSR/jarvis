@@ -1,0 +1,9 @@
+name: sesiones-claude
+version: "1.0"
+description: "Jarvis como secretario de los chats de Claude Code del servidor: ver cuáles hay, escribirles de parte de Tony y leer o resumir lo que contestan (~/.local/share/sesiones-claude/sesiones.py). Acciones cerradas, sin comandos libres."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - sesiones_claude

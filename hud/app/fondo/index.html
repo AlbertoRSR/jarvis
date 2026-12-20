@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Jarvis · fondo de pantalla</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 46%, #071722 0%, #03090f 55%, #010305 100%); }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; }
+#rejilla { position: fixed; inset: 0; pointer-events: none; opacity: .35;
+  background-image: radial-gradient(rgba(95,227,255,.12) 1px, transparent 1.4px); background-size: 26px 26px;
+  -webkit-mask: radial-gradient(ellipse at center, transparent 18%, #000 70%); }
+#estado { position: fixed; left: 50%; top: calc(50% + 25vmin); transform: translateX(-50%); font: 500 13px/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .4em; text-transform: uppercase; color: rgba(95,227,255,.75); text-shadow: 0 0 12px rgba(95,227,255,.6); transition: opacity .6s; }
+</style>
+</head>
+<body>
+<div id="rejilla"></div>
+<canvas id="c"></canvas>
+<div id="estado">Jarvis</div>
+<script src="three.min.js"></script>
+<script src="core.js"></script>
+<script src="nucleo.js"></script>
+<script>
+// Fondo animado de Jarvis para Wallpaper Engine (HUD 1.0.1). Se conecta con la app Jarvis HUD de este PC
+// (http://127.0.0.1:8779/estado) para saber si escucha, piensa o habla; si la app no está, reacciona al sonido del PC.
+'use strict'
+const cv = document.getElementById('c'), rot = document.getElementById('estado')
+const destinos = () => { const W = innerWidth, H = innerHeight, a = Math.random() * Math.PI * 2; return [{ x: W / 2 + Math.cos(a) * W * .55, y: H / 2 + Math.sin(a) * H * .6 }] }
+const nucleo = window.createCore(cv, { completo: true, centro: () => ({ x: innerWidth / 2, y: innerHeight * .46, r: Math.min(innerWidth, innerHeight) * .2 }), destinos })
+let musica = true, audio = 0, jarvis = null, ultimaLinea = 0
+const NOMBRES = { idle: 'Jarvis', boot: 'Conectando', listen: 'Te escucho', think: 'Trabajando', verify: 'Comprobando', speak: 'Hablando', error: 'Sin conexión' }
+if (window.wallpaperRegisterAudioListener) window.wallpaperRegisterAudioListener(a => { let s = 0; for (let i = 0; i < 40; i++) s += a[i] + a[64 + i]; audio = Math.min(1, s / 80 * 2.2) })
+window.wallpaperPropertyListener = { applyUserProperties: p => { if (p.musica) musica = !!p.musica.value } }
+async function preguntar() {
+  try {
+    const r = await fetch('http://127.0.0.1:8779/estado', { cache: 'no-store' }); jarvis = await r.json()
+    if (jarvis.linea && jarvis.linea.t > ultimaLinea) {
+      ultimaLinea = jarvis.linea.t; const k = jarvis.linea.k
+      if (k === 'heard' || k === 'ok') nucleo.flujo('entra', destinos()[0], 3); else if (k === 'think' || k === 'exec' || k === 'say') nucleo.flujo('sale', destinos()[0], 4)
+    }
+  } catch { jarvis = null }
+  setTimeout(preguntar, jarvis ? 80 : 3000)
+}
+preguntar()
+;(function bucle() {
+  const st = jarvis ? jarvis.estado : 'idle'
+  nucleo.setState(st)
+  nucleo.setLevel(Math.max(jarvis ? jarvis.nivel || 0 : 0, musica ? audio * (jarvis && st === 'speak' ? .4 : .8) : 0))
+  rot.textContent = jarvis ? (NOMBRES[st] || 'Jarvis') : 'Jarvis'
+  rot.style.opacity = jarvis && st !== 'idle' ? 1 : .45
+  requestAnimationFrame(bucle)
+})()
+</script>
+</body>
+</html>

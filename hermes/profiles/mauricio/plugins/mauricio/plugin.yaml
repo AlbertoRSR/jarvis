@@ -1,0 +1,9 @@
+name: mauricio
+version: "1.0"
+description: "Diario de operaciones de Tony (Quantfury) mediante ~/.local/bin/mauricio. Opciones cerradas, sin comandos libres."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - diario

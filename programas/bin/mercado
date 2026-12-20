@@ -1,0 +1,2226 @@
+#!/usr/bin/env python3
+"""mercado — datos de mercado de fuentes OFICIALES y gratuitas, para el economista.
+
+Solo LEE datos públicos. No opera ni puede operar.
+
+Uso:
+  mercado ficha SIMBOLO [SIMBOLO ...] [--json]  análisis técnico + datos de la empresa
+  mercado macro                                  panel macro: volatilidad, tipos, crédito, dólar, petróleo (risk-on/off)
+  mercado resultados [DIAS] [--min MILLONES]     próximas presentaciones de resultados de EE. UU. (por defecto 7 días, ingresos >= 2000 M$)
+  mercado parecidas SIMBOLO                      empresas parecidas (EE. UU.) y cómo les va
+  mercado buscar TEXTO                           encontrar el símbolo (EE. UU.)
+  mercado precio-en SIMBOLO AAAA-MM-DD           cierre de ese día (o el hábil anterior)
+  mercado uso                                    consultas de EODHD gastadas hoy
+  mercado registrar --simbolo S --seccion YA|SEMANA|MES --direccion alcista|bajista --objetivo X
+                    --invalidacion Y --prob P --hasta AAAA-MM-DD --catalizador "..." --resumen "..."
+                    [--si cierre-sobre|cierre-bajo --nivel N --activa-hasta AAAA-MM-DD]
+                                                 registra una idea (rechaza si prob < 55% o R/B < 1,5). Con --si es
+                                                 CONDICIONADA: solo vale si un cierre diario cumple la condición antes
+                                                 de activa-hasta; el R/B y la invalidación se miden desde el nivel
+  mercado descartar --simbolo S --motivo "..." [--direccion alcista|bajista|ninguna] [--seccion YA|SEMANA|MES]
+                    [--objetivo X --invalidacion Y --prob P]   apunta una candidata descartada (para revisar después)
+  mercado ficha SIMBOLO --marco 1h|4h|1w          técnico en ese marco (1h/4h: cripto y EE. UU.)
+  mercado tecnico SIMBOLO [...] [--marcos 1h,4h,1d,1w]   técnico completo por marcos (EMA, MACD, RSI estocástico,
+                                                 Bollinger, Fibonacci, divergencias, VWAP y perfil de volumen, patrones de
+                                                 velas, figuras) + confluencias entre marcos. Por defecto: todos los posibles
+  mercado velas SIMBOLO [--marco 1h|4h|1d|1w] [--n 20]   últimas velas + medias, RSI, ATR, niveles en ese marco
+  mercado alerta crear --simbolo S --dato precio|cierre|sma|rsi [--periodo N] [--marco 1h|4h|1d|1w]
+                       --cond sobre|bajo --nivel X [--urgente si] [--nota "..."] [--perfil mauricio|jarvis]
+  mercado alerta lista [--perfil P] | cancelar ID | revisar     (revisar: lo ejecuta el vigilante cada 5 min)
+  mercado seguimiento                            estado de las ideas abiertas y cerradas en 7 días
+  mercado marcador [DIAS]                        marcador semanal (aciertos, R, honestidad de los %)
+
+Símbolos:
+  EE. UU. acciones/ETF:  AAPL, NVDA, SPY, QQQ, GLD            (Alpaca, volumen de todas las Bolsas)
+  Europa:                IBE.MC (Madrid), SAP.DE (Xetra), MC.PA (París), ASML.AS (Ámsterdam),
+                         ENI.MI (Milán), SHEL.L (Londres), NESN.SW (Suiza)   (EODHD, máx. ~15 al día)
+  Índices:               ^GSPC ^NDX ^DJI ^IBEX ^GDAXI ^STOXX50E ^FCHI ^FTSE  (EODHD)
+  Cripto:                BTC-USD, ETH-USD, SOL-USD             (Binance)
+  Divisas/metales:       EURUSD=X, XAUUSD (oro), XAGUSD (plata) (EODHD)
+  Futuros (APROXIMADOS): ES=F→S&P 500, NQ=F→Nasdaq 100, YM=F→Dow, GC=F→oro contado,
+                         SI=F→plata contado, CL=F→WTI (FRED, solo cierres y con retraso)
+Fuentes: Alpaca (EE. UU.), EODHD (Europa, índices, divisas), Binance (cripto), FRED (macro), Finnhub (empresas EE. UU.).
+"""
+import datetime as dt
+import json
+import math
+import os
+import pwd
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HOME = pwd.getpwuid(os.getuid()).pw_dir          # el HOME real aunque el entorno lo cambie
+CLAVES = os.path.join(HOME, ".config/mercado/claves.env")
+CACHE = os.path.join(HOME, ".cache/mercado")
+UA = "mercado-dueno/1.0 (uso personal)"
+HOY = dt.date.today()
+
+EU_SUFIJOS = {"MC": "MC", "DE": "XETRA", "F": "F", "PA": "PA", "AS": "AS", "BR": "BR", "LS": "LS",
+              "MI": "MI", "L": "LSE", "SW": "SW", "VI": "VI", "HE": "HE", "CO": "CO", "ST": "ST", "OL": "OL", "IR": "IR"}
+INDICES = {"^GSPC": "GSPC.INDX", "^SPX": "GSPC.INDX", "^NDX": "NDX.INDX", "^DJI": "DJI.INDX", "^RUT": "RUT.INDX",
+           "^IBEX": "IBEX.INDX", "^GDAXI": "GDAXI.INDX", "^STOXX50E": "STOXX50E.INDX", "^FCHI": "FCHI.INDX",
+           "^FTSE": "FTSE.INDX", "^FTSEMIB": "FTSEMIB.INDX", "^N225": "N225.INDX", "^VIX": "VIX.INDX"}
+FUTUROS = {"ES=F": ("GSPC.INDX", "índice S&P 500"), "MES=F": ("GSPC.INDX", "índice S&P 500"),
+           "NQ=F": ("NDX.INDX", "índice Nasdaq 100"), "MNQ=F": ("NDX.INDX", "índice Nasdaq 100"),
+           "YM=F": ("DJI.INDX", "índice Dow Jones"), "RTY=F": ("RUT.INDX", "índice Russell 2000"),
+           "GC=F": ("XAUUSD.FOREX", "oro al contado"), "SI=F": ("XAGUSD.FOREX", "plata al contado"),
+           "CL=F": ("FRED:DCOILWTICO", "WTI contado (FRED)"), "BZ=F": ("FRED:DCOILBRENTEU", "Brent contado (FRED)"),
+           "NG=F": ("FRED:DHHNGSP", "gas Henry Hub contado (FRED)")}
+
+
+class SinDatos(Exception):
+    pass
+
+
+def claves():
+    k = {}
+    try:
+        for l in open(CLAVES):
+            l = l.strip()
+            if l and not l.startswith("#") and "=" in l:
+                a, b = l.split("=", 1)
+                k[a.strip()] = b.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return k
+
+
+K = claves()
+
+
+def get(url, headers=None, timeout=25):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        # nunca mostrar la URL: lleva la clave
+        raise SinDatos(f"el servicio respondió HTTP {e.code}") from None
+    except urllib.error.URLError as e:
+        raise SinDatos(f"sin conexión con el servicio ({type(e.reason).__name__})") from None
+
+
+def cache_get(nombre):
+    p = os.path.join(CACHE, f"{HOY.isoformat()}_{nombre}.json")
+    if os.path.exists(p):
+        with open(p) as f:
+            return json.load(f)
+    return None
+
+
+def cache_put(nombre, datos):
+    os.makedirs(CACHE, exist_ok=True)
+    with open(os.path.join(CACHE, f"{HOY.isoformat()}_{nombre}.json"), "w") as f:
+        json.dump(datos, f)
+    # limpieza: borra cachés de más de 7 días
+    for x in os.listdir(CACHE):
+        try:
+            if dt.date.fromisoformat(x[:10]) < HOY - dt.timedelta(days=7):
+                os.remove(os.path.join(CACHE, x))
+        except ValueError:
+            pass
+
+
+# ---------- fuentes de precios (devuelven lista de velas diarias) ----------
+
+def velas_alpaca(sym, dias=730):
+    sym = sym.upper().replace("-", ".") if sym.upper().count("-") == 1 and sym.upper().endswith(("-A", "-B")) else sym.upper()
+    ini = (HOY - dt.timedelta(days=dias)).isoformat()
+    fin = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    h = {"APCA-API-KEY-ID": K.get("ALPACA_KEY_ID", ""), "APCA-API-SECRET-KEY": K.get("ALPACA_SECRET_KEY", "")}
+    out, token = [], None
+    while True:
+        u = (f"https://data.alpaca.markets/v2/stocks/bars?symbols={urllib.parse.quote(sym)}&timeframe=1Day"
+             f"&start={ini}&end={fin}&feed=sip&adjustment=all&limit=10000")
+        if token:
+            u += f"&page_token={token}"
+        d = get(u, h)
+        for b in (d.get("bars") or {}).get(sym, []):
+            out.append({"fecha": b["t"][:10], "o": b["o"], "h": b["h"], "l": b["l"], "c": b["c"], "v": b["v"]})
+        token = d.get("next_page_token")
+        if not token:
+            break
+    if not out:
+        raise SinDatos(f"Alpaca no tiene datos de {sym} (¿símbolo de EE. UU. correcto?)")
+    return out, {"fuente": "Alpaca (todas las Bolsas de EE. UU.)", "moneda": "USD", "mercado": "EE. UU."}
+
+
+def velas_eodhd(code):
+    c = cache_get("eodhd_" + code.replace("/", "_"))
+    if c is None:
+        ini = (HOY - dt.timedelta(days=400)).isoformat()
+        d = get(f"https://eodhd.com/api/eod/{urllib.parse.quote(code)}?api_token={K.get('EODHD_API_KEY','')}&fmt=json&from={ini}")
+        if not isinstance(d, list) or not d:
+            raise SinDatos(f"EODHD no tiene datos de {code}")
+        c = [{"fecha": x["date"], "o": x["open"], "h": x["high"], "l": x["low"],
+              "c": x.get("adjusted_close") or x["close"], "v": x.get("volume") or 0,
+              "_ratio": (x.get("adjusted_close") or x["close"]) / x["close"] if x["close"] else 1} for x in d]
+        for x in c:  # ajusta máximos y mínimos por dividendos/splits igual que el cierre
+            r = x.pop("_ratio")
+            x["o"] *= r; x["h"] *= r; x["l"] *= r
+        cache_put("eodhd_" + code.replace("/", "_"), c)
+    bolsa = code.split(".")[-1]
+    moneda = {"LSE": "GBX (peniques)", "SW": "CHF", "CO": "DKK", "ST": "SEK", "OL": "NOK", "INDX": "puntos", "FOREX": "USD"}.get(bolsa, "EUR")
+    nombre = {"MC": "Bolsa de Madrid", "XETRA": "Xetra (Alemania)", "F": "Fráncfort", "PA": "Euronext París", "AS": "Euronext Ámsterdam",
+              "BR": "Euronext Bruselas", "LS": "Euronext Lisboa", "MI": "Bolsa de Milán", "LSE": "Bolsa de Londres", "SW": "SIX Suiza",
+              "INDX": "índice", "FOREX": "divisas/metales"}.get(bolsa, bolsa)
+    return c, {"fuente": "EODHD (cierre diario)", "moneda": moneda, "mercado": nombre}
+
+
+def velas_binance(par):
+    out = []
+    d = get(f"https://api.binance.com/api/v3/klines?symbol={par}&interval=1d&limit=730")
+    for k in d:
+        out.append({"fecha": dt.datetime.fromtimestamp(k[0] / 1000, dt.timezone.utc).date().isoformat(),
+                    "o": float(k[1]), "h": float(k[2]), "l": float(k[3]), "c": float(k[4]), "v": float(k[7])})
+    if not out:
+        raise SinDatos(f"Binance no tiene {par}")
+    return out, {"fuente": "Binance (vela diaria UTC; la última está en curso)", "moneda": "USDT", "mercado": "cripto"}
+
+
+def serie_fred(sid, inicio=None):
+    inicio = inicio or (HOY - dt.timedelta(days=400)).isoformat()
+    d = get(f"https://api.stlouisfed.org/fred/series/observations?series_id={sid}&api_key={K.get('FRED_API_KEY','')}"
+            f"&file_type=json&observation_start={inicio}")
+    return [(o["date"], float(o["value"])) for o in d.get("observations", []) if o["value"] not in (".", "")]
+
+
+def velas_fred(sid):
+    s = serie_fred(sid)
+    if not s:
+        raise SinDatos(f"FRED sin datos de {sid}")
+    return [{"fecha": f, "o": v, "h": v, "l": v, "c": v, "v": 0} for f, v in s], \
+        {"fuente": "FRED (solo cierres, puede ir varios días atrasado)", "moneda": "USD", "mercado": "materias primas"}
+
+
+def resolver(sym):
+    """Devuelve (función, argumento, nota) según el tipo de símbolo."""
+    s = sym.strip().upper()
+    if s in FUTUROS:
+        code, desc = FUTUROS[s]
+        nota = (f"APROXIMADO: no hay datos gratuitos de futuros; se usa {desc}. Los niveles del futuro difieren algo "
+                f"(base/contango); compáralos con el precio que veas en Quantfury.")
+        if code.startswith("FRED:"):
+            return velas_fred, code[5:], nota
+        return velas_eodhd, code, nota
+    if s in INDICES:
+        return velas_eodhd, INDICES[s], None
+    if s.endswith("=X"):
+        return velas_eodhd, s[:-2] + ".FOREX", None
+    if s in ("XAUUSD", "XAGUSD", "XPTUSD"):
+        return velas_eodhd, s + ".FOREX", None
+    for suf in ("-USDT", "-USD", "USDT"):
+        if s.endswith(suf) and len(s) > len(suf):
+            base = s[: -len(suf)].rstrip("-")
+            return velas_binance, base + "USDT", "Precio en USDT (≈ dólares)."
+    if "." in s:
+        base, suf = s.rsplit(".", 1)
+        if suf in EU_SUFIJOS:
+            return velas_eodhd, f"{base}.{EU_SUFIJOS[suf]}", None
+        if suf in EU_SUFIJOS.values():
+            return velas_eodhd, s, None
+    return velas_alpaca, s, None
+
+
+# ---------- cálculos ----------
+
+def sma(xs, n):
+    return sum(xs[-n:]) / n if len(xs) >= n else None
+
+
+def rsi(xs, n=14):
+    if len(xs) <= n:
+        return None
+    g = p = 0.0
+    for i in range(1, n + 1):
+        d = xs[i] - xs[i - 1]; g += max(d, 0); p += max(-d, 0)
+    g /= n; p /= n
+    for i in range(n + 1, len(xs)):
+        d = xs[i] - xs[i - 1]
+        g = (g * (n - 1) + max(d, 0)) / n; p = (p * (n - 1) + max(-d, 0)) / n
+    return 100.0 if p == 0 else 100 - 100 / (1 + g / p)
+
+
+def atr(f, n=14):
+    if len(f) <= n:
+        return None
+    trs = [max(f[i]["h"] - f[i]["l"], abs(f[i]["h"] - f[i - 1]["c"]), abs(f[i]["l"] - f[i - 1]["c"])) for i in range(1, len(f))]
+    return sum(trs[-n:]) / n
+
+
+def niveles(f, precio, a):
+    """Soportes/resistencias: máximos y mínimos locales (ventana 5 sesiones) del último año,
+    agrupados si distan menos de ~0,6 ATR. 'toques' = cuántas veces el precio giró en esa zona."""
+    f = f[-260:]
+    piv, w = [], 5
+    for i in range(w, len(f) - w):
+        ven = f[i - w:i + w + 1]
+        if f[i]["h"] == max(x["h"] for x in ven):
+            piv.append((f[i]["h"], f[i]["fecha"]))
+        if f[i]["l"] == min(x["l"] for x in ven):
+            piv.append((f[i]["l"], f[i]["fecha"]))
+    tol = max((a or precio * 0.02) * 0.6, precio * 0.004)
+    grupos = []
+    for p, fe in sorted(piv):
+        if grupos and p - grupos[-1]["ult"] <= tol:
+            g = grupos[-1]; g["ps"].append(p); g["ult"] = p; g["fe"].append(fe)
+        else:
+            grupos.append({"ps": [p], "ult": p, "fe": [fe]})
+    out = [{"nivel": sum(g["ps"]) / len(g["ps"]), "toques": len(g["ps"]), "ultimo": max(g["fe"])} for g in grupos]
+    sop = sorted([x for x in out if x["nivel"] < precio], key=lambda x: -x["nivel"])
+    res = sorted([x for x in out if x["nivel"] > precio], key=lambda x: x["nivel"])
+
+    def elegir(l):
+        fuertes = [x for x in l if x["toques"] >= 2][:3]
+        return fuertes or l[:1]
+    return elegir(sop), elegir(res)
+
+
+def pct(a, b):
+    return None if (a is None or not b) else (a / b - 1) * 100
+
+
+def finnhub(path):
+    if not K.get("FINNHUB_API_KEY"):
+        raise SinDatos("sin clave de Finnhub")
+    sep = "&" if "?" in path else "?"
+    return get(f"https://finnhub.io/api/v1/{path}{sep}token={K['FINNHUB_API_KEY']}")
+
+
+def extra_eeuu(sym):
+    e = {}
+    try:
+        p = finnhub(f"stock/profile2?symbol={sym}")
+        e["nombre"] = p.get("name"); e["sector"] = p.get("finnhubIndustry")
+        if p.get("marketCapitalization"):
+            e["capitalizacion_musd"] = p["marketCapitalization"]
+    except SinDatos:
+        pass
+    try:
+        r = finnhub(f"calendar/earnings?symbol={sym}&from={HOY}&to={HOY + dt.timedelta(days=100)}").get("earningsCalendar", [])
+        if r:
+            x = sorted(r, key=lambda z: z["date"])[0]
+            e["proximos_resultados"] = {"fecha": x["date"], "momento": {"bmo": "antes de apertura", "amc": "tras el cierre"}.get(x.get("hour"), x.get("hour") or "?"),
+                                        "bpa_estimado": x.get("epsEstimate"), "ingresos_estimados": x.get("revenueEstimate")}
+    except SinDatos:
+        pass
+    try:
+        r = finnhub(f"stock/recommendation?symbol={sym}")
+        if r:
+            x = r[0]
+            e["analistas"] = {"periodo": x["period"], "compra_fuerte": x["strongBuy"], "compra": x["buy"],
+                              "mantener": x["hold"], "venta": x["sell"], "venta_fuerte": x["strongSell"]}
+    except SinDatos:
+        pass
+    try:
+        m = finnhub(f"stock/metric?symbol={sym}&metric=all").get("metric", {})
+        e["fundamentales"] = {k: m.get(v) for k, v in {"per": "peTTM", "beta": "beta", "margen_neto_%": "netProfitMarginTTM",
+                                                        "crec_ingresos_anual_%": "revenueGrowthTTMYoy", "max_52s": "52WeekHigh",
+                                                        "min_52s": "52WeekLow"}.items() if m.get(v) is not None}
+    except SinDatos:
+        pass
+    try:
+        e["parecidas"] = [x for x in finnhub(f"stock/peers?symbol={sym}") if x != sym][:8]
+    except SinDatos:
+        pass
+    return e
+
+
+def ficha(sym):
+    fn, arg, nota = resolver(sym)
+    f, meta = fn(arg)
+    if len(f) < 30:
+        raise SinDatos("histórico insuficiente")
+    cs = [x["c"] for x in f]
+    precio = cs[-1]
+    a = atr(f)
+    sop, res = niveles(f, precio, a)
+    ult = f[-252:]
+    vol20 = sma([x["v"] for x in f[:-1]], 20)
+
+    def hace(n):
+        return cs[-1 - n] if len(cs) > n else None
+    F = {"simbolo": sym.upper(), "fuente_datos": arg, "fuente": meta["fuente"], "mercado": meta["mercado"],
+         "moneda": meta["moneda"], "nota": nota, "precio": precio, "fecha_dato": f[-1]["fecha"],
+         "var_dia_%": pct(precio, hace(1)), "var_1sem_%": pct(precio, hace(5)), "var_1mes_%": pct(precio, hace(21)),
+         "var_3mes_%": pct(precio, hace(63)), "var_1año_%": pct(precio, hace(min(252, len(cs) - 1))),
+         "max_52s": max(x["h"] for x in ult), "min_52s": min(x["l"] for x in ult),
+         "sma20": sma(cs, 20), "sma50": sma(cs, 50), "sma200": sma(cs, 200), "rsi14": rsi(cs),
+         "atr14": a, "atr_%": (a / precio * 100) if a else None,
+         "volumen_vs_media20": (f[-1]["v"] / vol20) if (vol20 and f[-1]["v"] and meta["mercado"] not in ("índice", "divisas/metales")) else None,
+         "volumen_medio20": vol20, "soportes": sop, "resistencias": res}
+    F["atraso_sesiones"] = atraso(F["fecha_dato"], meta["mercado"])
+    if fn is velas_alpaca:
+        F.update(extra_eeuu(arg))
+    return F
+
+
+ALTERNATIVAS_AL_DIA = {"CL=F": "USO (ETF de petróleo WTI)", "BZ=F": "BNO (ETF de petróleo Brent)",
+                       "NG=F": "UNG (ETF de gas natural)"}
+
+
+def atraso(fecha_dato, mercado):
+    """Sesiones de mercado que faltan entre el último dato y hoy (sin contar hoy: a primera hora es normal que el
+    último cierre sea el del día hábil anterior). Cripto cotiza todos los días."""
+    d, n_ = dt.date.fromisoformat(fecha_dato) + dt.timedelta(days=1), 0
+    while d < HOY:
+        if mercado == "cripto" or d.weekday() < 5:
+            n_ += 1
+        d += dt.timedelta(days=1)
+    return n_
+
+
+# ---------- formato ----------
+
+def n(x, d=2):
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return "—"
+    return f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def dec(x):
+    """decimales según el tamaño del precio"""
+    return 2 if x is None or abs(x) >= 10 else (4 if abs(x) >= 0.1 else 6)
+
+
+def texto(F):
+    m, d = F["moneda"] or "", dec(F["precio"])
+    L = [f"== {F.get('nombre') or F['simbolo']} ({F['simbolo']}) · {F['mercado']} · datos: {F['fuente']}"]
+    if F["nota"]:
+        L.append("⚠ " + F["nota"])
+    if F.get("atraso_sesiones", 0) >= 2:
+        alt = ALTERNATIVAS_AL_DIA.get(F["simbolo"])
+        L.append(f"⚠️ DATO ATRASADO: el último dato es del {F['fecha_dato']} ({F['atraso_sesiones']} sesiones sin actualizar). "
+                 "No lo presentes como precio actual ni registres ideas con él"
+                 + (f"; para un precio al día usa {alt}." if alt else "."))
+    L += [f"Precio: {n(F['precio'], d)} {m} (cierre/dato del {F['fecha_dato']}) · día {n(F['var_dia_%'])}% · 1 sem {n(F['var_1sem_%'])}% · "
+          f"1 mes {n(F['var_1mes_%'])}% · 3 meses {n(F['var_3mes_%'])}% · 1 año {n(F['var_1año_%'])}%",
+          f"Rango 52 sem: {n(F['min_52s'], d)} – {n(F['max_52s'], d)}",
+          f"Tendencia: SMA20 {n(F['sma20'], d)} · SMA50 {n(F['sma50'], d)} · SMA200 {n(F['sma200'], d)} · RSI14 {n(F['rsi14'], 1)}",
+          f"Volatilidad: ATR14 {n(F['atr14'], d)} = {n(F['atr_%'])}% de movimiento típico diario (multiplícalo por el apalancamiento para el efecto sobre el margen)",
+          f"Volumen última sesión: {n(F['volumen_vs_media20'])}× la media de 20 sesiones" if F["volumen_vs_media20"] else "Volumen: sin dato",
+          "Soportes: " + ("; ".join(f"{n(x['nivel'], d)} ({x['toques']} toques, último {x['ultimo']})" for x in F["soportes"]) or "ninguno claro: está en mínimos del periodo"),
+          "Resistencias: " + ("; ".join(f"{n(x['nivel'], d)} ({x['toques']} toques, último {x['ultimo']})" for x in F["resistencias"]) or "ninguna clara: está en máximos del periodo")]
+    if F.get("sector") or F.get("capitalizacion_musd"):
+        L.append(f"Empresa: sector {F.get('sector') or '—'} · capitalización {n((F.get('capitalizacion_musd') or 0) / 1000, 1)} mil M$")
+    if F.get("fundamentales"):
+        L.append("Fundamentales: " + " · ".join(f"{k} {n(v, 2)}" for k, v in F["fundamentales"].items()))
+    if F.get("proximos_resultados"):
+        r = F["proximos_resultados"]
+        L.append(f"Próximos resultados: {r['fecha']} ({r['momento']}) · BPA estimado {n(r['bpa_estimado'])} · ingresos estimados {n((r['ingresos_estimados'] or 0) / 1e6, 0)} M$")
+    if F.get("analistas"):
+        a = F["analistas"]
+        L.append(f"Analistas ({a['periodo']}): compra fuerte {a['compra_fuerte']} · compra {a['compra']} · mantener {a['mantener']} · venta {a['venta']} · venta fuerte {a['venta_fuerte']}")
+    if F.get("parecidas"):
+        L.append("Parecidas: " + ", ".join(F["parecidas"]) + "  (mercado parecidas " + F["simbolo"] + ")")
+    return "\n".join(L)
+
+
+# ---------- comandos ----------
+
+MACRO = [("VIXCLS", "VIX (miedo en bolsa EE. UU.)", "d"),
+         ("BAMLH0A0HYM2", "Diferencial bonos basura EE. UU. (estrés de crédito)", "d"),
+         ("DGS2", "Bono EE. UU. 2 años %", "d"), ("DGS10", "Bono EE. UU. 10 años %", "d"),
+         ("T10Y2Y", "Pendiente curva 10a-2a (negativa = señal de recesión)", "d"),
+         ("T10YIE", "Inflación esperada 10 años %", "d"),
+         ("DFF", "Tipo de la Fed %", "d"), ("ECBDFR", "Tipo de depósito del BCE %", "d"),
+         ("DTWEXBGS", "Índice del dólar (amplio)", "d"), ("DEXUSEU", "EUR/USD", "d"),
+         ("DCOILWTICO", "Petróleo WTI $", "d"), ("DCOILBRENTEU", "Petróleo Brent $", "d"),
+         ("NFCI", "Condiciones financieras Chicago Fed (>0 = tensas)", "w"),
+         ("STLFSI4", "Estrés financiero St. Louis Fed (>0 = estrés)", "w"),
+         ("CPIAUCSL", "IPC EE. UU. (interanual %)", "yoy"), ("UNRATE", "Paro EE. UU. %", "m")]
+
+
+def macro():
+    print("== PANEL MACRO (FRED) — último dato, cambio a 1 semana y a 1 mes")
+    for sid, desc, tipo in MACRO:
+        try:
+            s = serie_fred(sid, (HOY - dt.timedelta(days=800)).isoformat())
+            if not s:
+                print(f"{desc}: sin datos"); continue
+            fecha, v = s[-1]
+            if tipo == "yoy":
+                ant = [x for x in s if x[0] <= str(int(fecha[:4]) - 1) + fecha[4:]]
+                yoy = pct(v, ant[-1][1]) if ant else None
+                prev = [x for x in s if x[0] < fecha]
+                prev_yoy = None
+                if prev:
+                    pf, pv = prev[-1]
+                    a2 = [x for x in s if x[0] <= str(int(pf[:4]) - 1) + pf[4:]]
+                    prev_yoy = pct(pv, a2[-1][1]) if a2 else None
+                print(f"{desc}: {n(yoy)}% ({fecha}; mes anterior {n(prev_yoy)}%)"); continue
+
+            def antes(dias):
+                lim = (dt.date.fromisoformat(fecha) - dt.timedelta(days=dias)).isoformat()
+                c = [x for x in s if x[0] <= lim]
+                return c[-1][1] if c else None
+            v1s, v1m = antes(7), antes(30)
+            d = 4 if sid == "DEXUSEU" else 2
+            ult_año = [x[1] for x in s if x[0] >= (dt.date.fromisoformat(fecha) - dt.timedelta(days=365)).isoformat()]
+            pctil = sum(1 for x in ult_año if x <= v) / len(ult_año) * 100 if ult_año else None
+            extra = f" · percentil 1 año {n(pctil, 0)}" if tipo == "d" and sid in ("VIXCLS", "BAMLH0A0HYM2", "DGS10", "DTWEXBGS", "DCOILWTICO") else ""
+            if tipo == "m":
+                print(f"{desc}: {n(v, d)} ({fecha}; hace 1 mes {n(antes(31), d)})")
+            else:
+                print(f"{desc}: {n(v, d)} ({fecha}) · 1 sem {n(v - v1s if v1s is not None else None, d)} · 1 mes {n(v - v1m if v1m is not None else None, d)}{extra}")
+        except SinDatos as e:
+            print(f"{desc}: ERROR ({e})")
+    try:
+        b, _ = velas_binance("BTCUSDT")
+        print(f"Bitcoin (apetito de riesgo cripto): {n(b[-1]['c'], 0)} $ · 1 sem {n(pct(b[-1]['c'], b[-8]['c']))}% · 1 mes {n(pct(b[-1]['c'], b[-31]['c']))}%")
+    except SinDatos as e:
+        print(f"Bitcoin: ERROR ({e})")
+    print("Lectura orientativa: risk-off si VIX > 25 o subiendo fuerte, diferencial de crédito subiendo, dólar subiendo y estrés > 0; "
+          "risk-on en lo contrario. Interprétalo junto con las noticias; no es una regla automática.")
+
+
+def resultados(args):
+    dias, minimo = 7, 2000.0
+    if "--min" in args:
+        i = args.index("--min"); minimo = float(args[i + 1]); args = args[:i] + args[i + 2:]
+    if args:
+        dias = int(args[0])
+    r = finnhub(f"calendar/earnings?from={HOY}&to={HOY + dt.timedelta(days=dias)}").get("earningsCalendar", [])
+    r = [x for x in r if (x.get("revenueEstimate") or 0) >= minimo * 1e6]
+    r.sort(key=lambda x: (x["date"], -(x.get("revenueEstimate") or 0)))
+    print(f"== Resultados de empresas de EE. UU. próximos {dias} días con ingresos estimados ≥ {n(minimo, 0)} M$ ({len(r)})")
+    print("   (ingresos en la moneda de cada empresa: las extranjeras —p. ej. KSPI, JBS— pueden salir infladas)")
+    top = sorted(r, key=lambda x: -(x.get("revenueEstimate") or 0))[:10]
+    if top:
+        print("-- LAS 10 MAYORES POR INGRESOS ESTIMADOS:")
+        for i, x in enumerate(top, 1):
+            print(f"  {i}. {x['symbol']} — {n((x.get('revenueEstimate') or 0) / 1e6, 0)} M$ — {x['date']}")
+        print("-- LISTA COMPLETA POR FECHA:")
+    for x in r:
+        mom = {"bmo": "antes apertura", "amc": "tras cierre", "dmh": "en sesión"}.get(x.get("hour"), "?")
+        print(f"{x['date']} {mom:<15} {x['symbol']:<8} BPA est. {n(x.get('epsEstimate'))} · ingresos est. {n((x.get('revenueEstimate') or 0) / 1e6, 0)} M$")
+
+
+def parecidas(sym):
+    sym = sym.upper()
+    pe = [x for x in finnhub(f"stock/peers?symbol={sym}")][:10]
+    if sym not in pe:
+        pe = [sym] + pe
+    ini = (HOY - dt.timedelta(days=120)).isoformat()
+    fin = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    h = {"APCA-API-KEY-ID": K.get("ALPACA_KEY_ID", ""), "APCA-API-SECRET-KEY": K.get("ALPACA_SECRET_KEY", "")}
+    d = get(f"https://data.alpaca.markets/v2/stocks/bars?symbols={','.join(pe)}&timeframe=1Day&start={ini}&end={fin}&feed=sip&adjustment=all&limit=10000", h)
+    print(f"== {sym} y empresas parecidas — variación % (Finnhub + Alpaca)")
+    print(f"{'símbolo':<8} {'1 sem':>8} {'1 mes':>8} {'3 meses':>8}")
+    for s in pe:
+        b = [x["c"] for x in (d.get("bars") or {}).get(s, [])]
+        if len(b) < 64:
+            print(f"{s:<8} sin datos suficientes"); continue
+        print(f"{s:<8} {n(pct(b[-1], b[-6])):>8} {n(pct(b[-1], b[-22])):>8} {n(pct(b[-1], b[-64])):>8}")
+
+
+# ---------- registro de ideas, seguimiento y marcador ----------
+
+DATOS = os.environ.get("MERCADO_DATOS") or os.path.join(HOME, "proyectos/trading/datos")
+IDEAS = os.path.join(DATOS, "ideas.jsonl")
+DESCARTES = os.path.join(DATOS, "descartes.jsonl")
+CLAVES_FOTO = ["precio", "fecha_dato", "var_dia_%", "var_1sem_%", "var_1mes_%", "var_3mes_%", "var_1año_%", "max_52s", "min_52s",
+               "sma20", "sma50", "sma200", "rsi14", "atr14", "atr_%", "volumen_vs_media20", "soportes", "resistencias",
+               "sector", "capitalizacion_musd", "fundamentales", "proximos_resultados", "analistas"]
+
+
+MULTIMARCO_DESDE = dt.date(2026, 11, 23)  # desde aquí la foto incluye el técnico de varios marcos (decisión de Tony)
+
+
+def foto(F):
+    """Lo que el economista veía en el momento (para que el revisor juzgue sin saber el futuro)."""
+    out = {k: F.get(k) for k in CLAVES_FOTO if F.get(k) is not None}
+    if HOY >= MULTIMARCO_DESDE:
+        try:
+            out["tecnico"] = foto_tecnico(tecnico(F["simbolo"]))
+        except Exception as e:  # noqa: BLE001  (la foto no debe impedir registrar)
+            out["tecnico_error"] = str(e)[:150]
+    return out
+
+
+def leer_jsonl(ruta):
+    out = []
+    if os.path.exists(ruta):
+        for l in open(ruta):
+            try:
+                out.append(json.loads(l))
+            except ValueError:
+                pass
+    return out
+
+
+def escribir_jsonl(ruta, obj):
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta, "a") as fh:
+        fh.write(json.dumps(obj, ensure_ascii=False) + "\n")
+SECCIONES = {"YA": "🔴 YA", "SEMANA": "🟠 SEMANA", "MES": "🟢 MES"}
+PROB_MIN, RB_MIN = 55, 1.5   # 9/12/2026, decisión de Tony (antes 60 % y 1:2)
+_velas_cache = {}
+
+
+def velas_de(sym):
+    if sym not in _velas_cache:
+        fn, arg, _ = resolver(sym)
+        _velas_cache[sym] = fn(arg)[0]
+    return _velas_cache[sym]
+
+
+def cargar_ideas():
+    return leer_jsonl(IDEAS)
+
+
+from zoneinfo import ZoneInfo
+MADRID = ZoneInfo("Europe/Madrid")
+HORA_REGISTRO_ANTIGUA = "07:30"  # UTC (8:30 en Madrid): ideas registradas antes de guardar la hora
+
+
+def registro_utc(i):
+    r = i.get("registrada_utc") or f"{i['fecha']}T{HORA_REGISTRO_ANTIGUA}:00+00:00"
+    return dt.datetime.fromisoformat(r.replace("Z", "+00:00"))
+
+
+def vela_desde(sym, desde):
+    """Día del registro con datos por horas: {"o": apertura de la primera hora completa tras el registro,
+    "h","l","c": lo ocurrido en las horas completas posteriores, "dudosa": {"h","l"} de la hora que contiene el
+    registro (no se sabe si lo de esa hora fue antes o después)}. None si ese mercado no tiene datos por horas."""
+    fn, arg, _ = resolver(sym)
+    hora0 = desde.replace(minute=0, second=0, microsecond=0)
+    fin = (desde.replace(hour=0, minute=0, second=0, microsecond=0) + dt.timedelta(days=1))
+    try:
+        if fn is velas_binance:
+            d = get(f"https://api.binance.com/api/v3/klines?symbol={arg}&interval=1h"
+                    f"&startTime={int(hora0.timestamp() * 1000)}&endTime={int(fin.timestamp() * 1000) - 1}&limit=48")
+            barras = [(k[0] / 1000, float(k[1]), float(k[2]), float(k[3]), float(k[4])) for k in d]
+        elif fn is velas_alpaca:
+            h = {"APCA-API-KEY-ID": K.get("ALPACA_KEY_ID", ""), "APCA-API-SECRET-KEY": K.get("ALPACA_SECRET_KEY", "")}
+            s = arg.upper()
+            hasta = min(fin, dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=20))
+            d = get(f"https://data.alpaca.markets/v2/stocks/bars?symbols={urllib.parse.quote(s)}&timeframe=1Hour"
+                    f"&start={hora0.strftime('%Y-%m-%dT%H:%M:%SZ')}&end={hasta.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+                    f"&feed=sip&adjustment=all&limit=1000", h)
+            barras = [(dt.datetime.fromisoformat(b["t"].replace("Z", "+00:00")).timestamp(), b["o"], b["h"], b["l"], b["c"])
+                      for b in (d.get("bars") or {}).get(s, [])]
+        else:
+            return None
+    except Exception:
+        return None
+    ts = desde.timestamp()
+    dudosa = [b for b in barras if b[0] < ts]          # la hora que contiene el registro
+    despues = [b for b in barras if b[0] >= ts]          # horas que empiezan después del registro
+    out = {"dudosa": {"h": max(b[2] for b in dudosa), "l": min(b[3] for b in dudosa)} if dudosa else None}
+    fecha = desde.astimezone(dt.timezone.utc).date().isoformat()
+    out["barras"] = [{"fecha": fecha, "o": b[1], "h": b[2], "l": b[3], "c": b[4]} for b in despues]  # EN ORDEN
+    if not despues:
+        out["vacia"] = True
+    return out
+
+
+def velas_tras_registro(i):
+    """Velas en ORDEN con solo lo ocurrido después de registrar (idea o descarte): el día del registro va hora a
+    hora si hay datos por horas. Devuelve (velas, dudosa): `dudosa` es el tramo que no se puede separar del
+    registro (la hora del registro, o el día entero en Europa si se registró con la bolsa abierta)."""
+    f = [dict(x) for x in velas_de(i["simbolo"]) if x["fecha"] >= i["fecha"]]
+    if not f or f[0]["fecha"] != i["fecha"]:
+        return f, None
+    reg = registro_utc(i)
+    parcial = vela_desde(i["simbolo"], reg)
+    if parcial is None:  # sin datos por horas (Europa, índices, FRED)
+        if reg.astimezone(MADRID).hour >= 9:
+            return f[1:], f[0]
+        return f, None
+    return parcial["barras"] + f[1:], parcial.get("dudosa")
+
+
+FINALES = os.path.join(DATOS, "evaluaciones.jsonl")  # resultado definitivo de cada idea terminada (no cambia)
+_finales = None
+
+
+def finales():
+    global _finales
+    if _finales is None:
+        _finales = {e["id"]: e for e in leer_jsonl(FINALES)} if os.path.exists(FINALES) else {}
+    return _finales
+
+
+def archivar(i, res):
+    if res["estado"] in ("acertada", "invalidada", "caducada", "no_activada", "indeterminada", "sin_datos") \
+            and i.get("id") and i["id"] not in finales() and not os.environ.get("MERCADO_NO_ARCHIVAR"):
+        e = {"id": i["id"], **res, "archivado": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        escribir_jsonl(FINALES, e)
+        finales()[i["id"]] = e
+    return res
+
+
+def _evaluar_directa(i):
+    """Resultado TEÓRICO de una idea, solo con lo ocurrido DESPUÉS de registrarla:
+    - entrada = primer precio observado tras el registro (si ya ha pasado la invalidación o el objetivo → no_activada);
+    - si en un tramo que no se puede separar del registro (la hora del registro, o el día en Europa con la bolsa
+      abierta) se tocó algún nivel → indeterminada (no se sabe qué fue antes);
+    - misma vela con objetivo e invalidación → fallo (criterio conservador);
+    - caducada sin datos dentro de su plazo → sin_datos (nunca con precios posteriores);
+    - el resultado definitivo se archiva y ya no cambia."""
+    if i.get("id") in finales():
+        return finales()[i["id"]]
+    ref, obj, inv = i["precio_ref"], i["objetivo"], i["invalidacion"]
+    alc = i["direccion"] == "alcista"
+    toca_inv = (lambda h, l: l <= inv) if alc else (lambda h, l: h >= inv)
+    toca_obj = (lambda h, l: h >= obj) if alc else (lambda h, l: l <= obj)
+    f, dd = velas_tras_registro(i)  # en orden, hora a hora el día del registro si hay datos
+    if dd and (toca_inv(dd["h"], dd["l"]) or toca_obj(dd["h"], dd["l"])):
+        return archivar(i, {"estado": "indeterminada", "fecha": i["fecha"], "R": 0.0, "actual": (f[-1]["c"] if f else ref),
+                            "nota": "en el tramo del registro se tocó algún nivel; no se sabe si fue antes o después"})
+    actual = f[-1]["c"] if f else ref
+    f = [x for x in f if x["fecha"] <= i["hasta"]]  # solo lo que cae dentro del plazo de la idea
+    if not f:
+        if HOY.isoformat() > i["hasta"]:
+            return archivar(i, {"estado": "sin_datos", "fecha": i["hasta"], "R": 0.0, "actual": actual,
+                                "nota": "no hay precios dentro del plazo de la idea"})
+        return {"estado": "abierta", "fecha": None, "R": 0.0, "actual": actual, "avance_%": 0.0, "mfe_R": 0.0,
+                "mae_R": 0.0, "entrada": None}
+    entrada = f[0]["o"]  # primer precio observado después del registro
+    if (alc and (entrada <= inv or entrada >= obj)) or (not alc and (entrada >= inv or entrada <= obj)):
+        return archivar(i, {"estado": "no_activada", "fecha": f[0]["fecha"], "R": 0.0, "actual": f[-1]["c"], "entrada": entrada,
+                            "nota": "al abrir tras el registro el precio ya había pasado un nivel: no se podía entrar"})
+    riesgo = abs(entrada - inv)
+    mfe = mae = 0.0  # máxima excursión a favor / en contra, en R
+    for x in f:
+        fav = (x["h"] - entrada) if alc else (entrada - x["l"])
+        con = (entrada - x["l"]) if alc else (x["h"] - entrada)
+        mfe, mae = max(mfe, fav / riesgo), max(mae, con / riesgo)
+        ti, to = toca_inv(x["h"], x["l"]), toca_obj(x["h"], x["l"])
+        if ti:
+            return archivar(i, {"estado": "invalidada", "fecha": x["fecha"], "R": -1.0, "actual": f[-1]["c"], "entrada": entrada,
+                                "mfe_R": mfe, "mae_R": mae, "ambos_mismo_dia": bool(to)})
+        if to:
+            return archivar(i, {"estado": "acertada", "fecha": x["fecha"], "R": abs(obj - entrada) / riesgo, "actual": f[-1]["c"],
+                                "entrada": entrada, "mfe_R": mfe, "mae_R": mae})
+    if HOY.isoformat() > i["hasta"]:
+        cierre = f
+        lim = (dt.date.fromisoformat(i["hasta"]) - dt.timedelta(days=5)).isoformat()
+        if not cierre or cierre[-1]["fecha"] < lim:  # sin datos dentro del plazo: no se inventa
+            return archivar(i, {"estado": "sin_datos", "fecha": i["hasta"], "R": 0.0, "actual": actual, "entrada": entrada,
+                                "nota": "no hay precios dentro del plazo de la idea"})
+        c = cierre[-1]["c"]
+        mv = (c - entrada) if alc else (entrada - c)
+        return archivar(i, {"estado": "caducada", "fecha": i["hasta"], "R": mv / riesgo, "actual": actual, "entrada": entrada,
+                            "mfe_R": mfe, "mae_R": mae})
+    movimiento = (actual - entrada) if alc else (entrada - actual)
+    return {"estado": "abierta", "fecha": None, "R": movimiento / riesgo, "actual": actual, "entrada": entrada,
+            "avance_%": 100 * movimiento / abs(obj - entrada), "mfe_R": mfe, "mae_R": mae}
+
+
+def _cierres_tras_registro(i):
+    """Velas diarias YA CERRADAS posteriores al registro (para vigilar la condición de una idea condicionada). El cierre
+    del día del registro cuenta si se registró antes de las 9:00 de Madrid (antes de abrir cualquier bolsa)."""
+    sym = i["simbolo"]
+    hoy_utc = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    corte = hoy_utc if resolver(sym)[0] is velas_binance else HOY.isoformat()  # la vela de hoy aún no ha cerrado
+    antes_abrir = registro_utc(i).astimezone(MADRID).hour < 9
+    return [x for x in velas_de(sym) if x["fecha"] < corte and (x["fecha"] > i["fecha"] or (x["fecha"] == i["fecha"] and antes_abrir))]
+
+
+def evaluar(i):
+    """Idea normal → `_evaluar_directa`. Idea CONDICIONADA («si cierra por encima/debajo de N…»): espera hasta que un
+    cierre diario posterior al registro cumpla la condición; entonces se evalúa como una idea nueva cuya entrada es el
+    primer precio observado DESPUÉS de ese cierre (cuando de verdad se podía entrar) y cuyo riesgo/beneficio se mide
+    desde ahí. Si la condición no se cumple antes de `activa_hasta` → no_activada (no cuenta)."""
+    if i.get("id") in finales():
+        return finales()[i["id"]]
+    c = i.get("condicion")
+    if not c:
+        return _evaluar_directa(i)
+    if c.get("tipo") == "compuesta":
+        return evaluar_compuesta(i)
+    cierres = _cierres_tras_registro(i)
+    cumple = (lambda x: x["c"] > c["nivel"]) if c["tipo"] == "cierre-sobre" else (lambda x: x["c"] < c["nivel"])
+    act = next((x for x in cierres if x["fecha"] <= c["activa_hasta"] and cumple(x)), None)
+    if act:
+        dia = (dt.date.fromisoformat(act["fecha"]) + dt.timedelta(days=1)).isoformat()
+        sint = dict(i, fecha=dia, registrada_utc=f"{dia}T00:00:00+00:00", precio_ref=c["nivel"])
+        if dia > i["hasta"]:
+            return archivar(i, {"estado": "no_activada", "fecha": act["fecha"], "R": 0.0, "actual": act["c"],
+                                "nota": "la condición se cumplió en el último día del plazo: no quedaba tiempo para entrar"})
+        res = _evaluar_directa(sint)
+        res["activada"] = act["fecha"]
+        return res
+    actual = cierres[-1]["c"] if cierres else i["precio_ref"]
+    vencida = any(x["fecha"] > c["activa_hasta"] for x in cierres) or \
+        HOY > dt.date.fromisoformat(c["activa_hasta"]) + dt.timedelta(days=5)
+    if vencida:
+        return archivar(i, {"estado": "no_activada", "fecha": c["activa_hasta"], "R": 0.0, "actual": actual,
+                            "nota": "la condición no se cumplió dentro de su plazo"})
+    return {"estado": "esperando", "fecha": None, "R": 0.0, "actual": actual, "avance_%": 0.0, "mfe_R": 0.0,
+            "mae_R": 0.0, "entrada": None}
+
+
+def ref_idea(i):
+    """Precio desde el que se mide el riesgo/beneficio: el actual al registrar, o el nivel de la condición."""
+    return (i.get("condicion") or {}).get("nivel") or i["precio_ref"]
+
+
+def texto_condicion(i):
+    c = i.get("condicion")
+    if not c:
+        return ""
+    if c.get("tipo") == "compuesta":
+        return ("SI " + " y ".join(texto_parte(p) for p in c["partes"]) + f" (velas cerradas, hasta el {c['activa_hasta']}; "
+                f"entrada prevista {n(c['nivel'], dec(c['nivel']))})")
+    return f"SI cierra {'por encima de' if c['tipo'] == 'cierre-sobre' else 'por debajo de'} {n(c['nivel'], dec(c['nivel']))} (hasta el {c['activa_hasta']})"
+
+
+def azar(i):
+    """Probabilidad de tocar antes el objetivo que la invalidación si el precio se moviera al azar (sin tendencia):
+    distancia a la invalidación / (distancia a la invalidación + distancia al objetivo). Con R/B 1:2 → 33%."""
+    r = ref_idea(i)
+    d_inv, d_obj = abs(r - i["invalidacion"]), abs(i["objetivo"] - r)
+    return d_inv / (d_inv + d_obj)
+
+
+ICONO = {"acertada": "✅", "invalidada": "❌", "caducada": "⏱️", "abierta": "⏳", "esperando": "🕓",
+         "no_activada": "🚫", "indeterminada": "❔", "sin_datos": "∅"}
+NO_CUENTAN = ("abierta", "esperando", "no_activada", "indeterminada", "sin_datos")
+VIVAS = ("abierta", "esperando")  # ni acierto ni fallo
+AVISO_TEORICO = ("Resultados TEÓRICOS: sin comisiones, sin deslizamientos ni huecos (−1 R supone salir justo en la "
+                 "invalidación); la entrada es el primer precio observado tras registrar la idea.")
+
+
+def registrar(a):
+    req = ["simbolo", "seccion", "direccion", "objetivo", "invalidacion", "prob", "hasta", "catalizador", "resumen"]
+    falta = [k for k in req if a.get(k) in (None, "")]
+    if falta:
+        raise SinDatos("faltan campos: " + ", ".join(falta))
+    sec = a["seccion"].upper()
+    if sec not in SECCIONES:
+        raise SinDatos("seccion debe ser YA, SEMANA o MES")
+    dirn = a["direccion"].lower()
+    if dirn not in ("alcista", "bajista"):
+        raise SinDatos("direccion debe ser alcista o bajista")
+    prob, obj, inv = float(a["prob"]), float(a["objetivo"]), float(a["invalidacion"])
+    if not all(math.isfinite(x) for x in (prob, obj, inv)) or obj <= 0 or inv <= 0:
+        raise SinDatos("objetivo, invalidación y probabilidad tienen que ser números normales (y los precios, positivos)")
+    if not 0 < prob <= 95:
+        raise SinDatos(f"probabilidad imposible ({prob:g}%): tiene que estar entre 0 y 95%")
+    hasta = dt.date.fromisoformat(a["hasta"])
+    if hasta < HOY:
+        raise SinDatos("la fecha 'hasta' ya ha pasado")
+    sym = a["simbolo"].upper()
+    cond = None
+    if a.get("condiciones") not in (None, ""):
+        if a.get("si") not in (None, ""):
+            raise SinDatos("usa o bien si (cierre diario sobre/bajo un nivel) o bien condiciones, no las dos")
+        try:
+            partes = json.loads(a["condiciones"])
+        except ValueError:
+            raise SinDatos("condiciones no es una lista JSON válida") from None
+        if a.get("activa_hasta") in (None, ""):
+            raise SinDatos("una idea condicionada necesita activa_hasta")
+        act_h = dt.date.fromisoformat(a["activa_hasta"])
+        if not HOY <= act_h < hasta:
+            raise SinDatos("activa_hasta tiene que ser de hoy en adelante y anterior a 'hasta' (tiene que quedar plazo tras activarse)")
+        cond = {"tipo": "compuesta", "partes": validar_partes(sym, partes), "activa_hasta": act_h.isoformat()}
+        if a.get("nivel") not in (None, ""):
+            cond["nivel"] = float(a["nivel"])
+            if not math.isfinite(cond["nivel"]) or cond["nivel"] <= 0:
+                raise SinDatos("nivel (precio de entrada previsto) tiene que ser un precio positivo")
+    elif any(a.get(k) not in (None, "") for k in ("si", "nivel", "activa_hasta")):
+        if any(a.get(k) in (None, "") for k in ("si", "nivel", "activa_hasta")):
+            raise SinDatos("una idea condicionada necesita si (cierre-sobre o cierre-bajo), nivel y activa_hasta")
+        tipo = a["si"].lower()
+        if tipo not in ("cierre-sobre", "cierre-bajo"):
+            raise SinDatos("si debe ser cierre-sobre o cierre-bajo")
+        nivel, act_h = float(a["nivel"]), dt.date.fromisoformat(a["activa_hasta"])
+        if not math.isfinite(nivel) or nivel <= 0:
+            raise SinDatos("el nivel de la condición tiene que ser un precio positivo")
+        if not HOY <= act_h < hasta:
+            raise SinDatos("activa_hasta tiene que ser de hoy en adelante y anterior a 'hasta' (tiene que quedar plazo tras activarse)")
+        cond = {"tipo": tipo, "nivel": nivel, "activa_hasta": act_h.isoformat()}
+    for i in cargar_ideas():
+        if i["simbolo"] != sym or evaluar(i)["estado"] not in VIVAS:
+            continue
+        # se permiten dos condicionadas opuestas («si rompe arriba, alcista; si pierde el soporte, bajista»)
+        if not (cond and i.get("condicion") and i["direccion"] != dirn):
+            raise SinDatos(f"ya hay una idea viva de {sym} del {i['fecha']}: no la repitas; coméntala en el seguimiento")
+    F = ficha(sym)
+    if F.get("atraso_sesiones", 0) >= 2:
+        alt = ALTERNATIVAS_AL_DIA.get(sym)
+        raise SinDatos(f"el último dato de {sym} es del {F['fecha_dato']} ({F['atraso_sesiones']} sesiones de retraso): "
+                       "no se registra una idea con un precio viejo" + (f"; usa {alt}" if alt else ""))
+    actual = F["precio"]
+    if cond and cond["tipo"] == "compuesta":
+        est = estado_partes(sym, cond["partes"])
+        if all(ok for ok, _ in est):
+            raise SinDatos("las condiciones YA se cumplen con la última vela cerrada (" + "; ".join(t for _, t in est)
+                           + "): no es una condición, regístrala normal")
+        if "nivel" not in cond:  # entrada prevista: el nivel de un cierre si lo hay; si no, el precio actual
+            cond["nivel"] = next((p["nivel"] for p in cond["partes"] if p["dato"] == "cierre" and "nivel" in p), actual)
+    if cond:
+        if cond["tipo"] == "cierre-sobre" and not actual < cond["nivel"]:
+            raise SinDatos(f"el precio actual ({n(actual, dec(actual))}) ya está por encima de {n(cond['nivel'], dec(actual))}: no es una condición, regístrala normal")
+        if cond["tipo"] == "cierre-bajo" and not actual > cond["nivel"]:
+            raise SinDatos(f"el precio actual ({n(actual, dec(actual))}) ya está por debajo de {n(cond['nivel'], dec(actual))}: no es una condición, regístrala normal")
+    ref = cond["nivel"] if cond else actual
+    que = ("la entrada prevista" if cond["tipo"] == "compuesta" else "el nivel de la condición") if cond else "el precio actual"
+    if dirn == "alcista" and not inv < ref < obj:
+        raise SinDatos(f"alcista exige invalidación < {que} ({n(ref, dec(ref))}) < objetivo")
+    if dirn == "bajista" and not obj < ref < inv:
+        raise SinDatos(f"bajista exige objetivo < {que} ({n(ref, dec(ref))}) < invalidación")
+    atr_v = F.get("atr14")
+    min_atr = 0.5 if sec == "YA" else 0.75   # 9/12/2026 (antes 1 ATR en SEMANA y MES)
+    if atr_v and abs(ref - inv) < min_atr * atr_v:
+        raise SinDatos(f"INVALIDACIÓN DEMASIADO CERCA: está a {abs(ref - inv) / atr_v:.2f} ATR de {que} ({n(ref, dec(ref))}); "
+                       f"en {sec} se exige al menos {min_atr:g} ATR ({n(min_atr * atr_v, dec(ref))}) para que el ruido normal de un día no la salte. "
+                       f"Busca un soporte/resistencia más lejano y comprueba si el R/B sigue llegando a 1:{n(RB_MIN, 1)}; si no, descártala.")
+    rb = abs(obj - ref) / abs(ref - inv)
+    if prob < PROB_MIN or rb < RB_MIN:
+        raise SinDatos(f"NO CUMPLE EL LISTÓN: se exige probabilidad ≥ {PROB_MIN}% (tiene {prob:.0f}%) y R/B ≥ 1:{n(RB_MIN, 1)} "
+                       f"(tiene 1:{n(rb)} desde {que} {n(ref, dec(ref))}). No la propongas.")
+    iid = f"{HOY.isoformat()}-{sym}" + (f"-si-{dirn}" if cond else "")
+    if any(i["id"] == iid for i in cargar_ideas()):
+        raise SinDatos(f"ya registraste hoy {iid}")
+    idea = {"id": iid, "fecha": HOY.isoformat(), "simbolo": sym, "nombre": F.get("nombre") or sym,
+            "seccion": sec, "direccion": dirn, "precio_ref": actual, "fecha_precio_ref": F["fecha_dato"], "objetivo": obj,
+            "invalidacion": inv, "rb": round(rb, 2), "prob": prob, "hasta": hasta.isoformat(),
+            "catalizador": a["catalizador"][:300], "resumen": a["resumen"][:500], "foto": foto(F),
+            "registrada_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+    if cond:
+        idea["condicion"] = cond
+    escribir_jsonl(IDEAS, idea)
+    print(f"REGISTRADA {idea['id']}: " + (f"CONDICIONADA — {texto_condicion(idea)} → " if cond else "")
+          + f"{dirn} {prob:.0f}% · {'nivel de entrada' if cond else 'precio ref'} {n(ref, dec(ref))}"
+          + (f" (precio actual {n(actual, dec(actual))}, {F['fecha_dato']})" if cond else f" ({F['fecha_dato']})") + " · "
+          f"objetivo {n(obj, dec(ref))} · invalidación {n(inv, dec(ref))} · R/B 1:{n(rb)} · hasta {idea['hasta']}")
+
+
+def descartar(a):
+    if not a.get("simbolo") or not a.get("motivo"):
+        raise SinDatos("descartar necesita simbolo y motivo")
+    sym = a["simbolo"].upper()
+    dirn = (a.get("direccion") or "ninguna").lower()
+    if dirn not in ("alcista", "bajista", "ninguna"):
+        raise SinDatos("direccion debe ser alcista, bajista o ninguna")
+    if any(d["simbolo"] == sym and d["fecha"] == HOY.isoformat() for d in leer_jsonl(DESCARTES)):
+        raise SinDatos(f"{sym} ya está descartada hoy")
+    F = ficha(sym)
+    d = {"id": f"{HOY.isoformat()}-{sym}", "fecha": HOY.isoformat(), "simbolo": sym, "nombre": F.get("nombre") or sym,
+         "direccion_considerada": dirn, "seccion_considerada": (a.get("seccion") or "").upper() or None,
+         "precio_ref": F["precio"], "fecha_precio_ref": F["fecha_dato"], "motivo": a["motivo"][:400], "foto": foto(F),
+         "registrada_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+    for k in ("objetivo", "invalidacion", "prob"):
+        if a.get(k) not in (None, ""):
+            d[k] = float(a[k])
+    escribir_jsonl(DESCARTES, d)
+    print(f"DESCARTE APUNTADO {d['id']} ({dirn}) · precio ref {n(d['precio_ref'], dec(d['precio_ref']))} · motivo: {d['motivo']}")
+
+
+def evaluar_descarte(d):
+    """Qué habría pasado, con SOLO lo ocurrido después de descartarla (mismo motor que las ideas): variación en la
+    dirección considerada a 1, 5 y 20 sesiones desde el primer precio posterior, y, si dio niveles, si habría tocado
+    antes el objetivo o la invalidación (en 20 sesiones)."""
+    f, dd = velas_tras_registro(d)
+    out = {}
+    if not f:
+        return out
+    ref, signo = f[0]["o"], (-1 if d.get("direccion_considerada") == "bajista" else 1)
+    dias = [x for x in f if x["fecha"] > d["fecha"]]  # sesiones completas posteriores al día del descarte
+    for k in (1, 5, 20):
+        if len(dias) >= k:
+            out[f"mov_{k}s_%"] = signo * (dias[k - 1]["c"] / ref - 1) * 100
+    if "objetivo" in d and "invalidacion" in d and d.get("direccion_considerada") in ("alcista", "bajista"):
+        alc = d["direccion_considerada"] == "alcista"
+        ti = (lambda h, l: l <= d["invalidacion"]) if alc else (lambda h, l: h >= d["invalidacion"])
+        to = (lambda h, l: h >= d["objetivo"]) if alc else (lambda h, l: l <= d["objetivo"])
+        if dd and (ti(dd["h"], dd["l"]) or to(dd["h"], dd["l"])):
+            out["habria"] = "indeterminada"; return out
+        out["habria"] = "sin decidir"
+        limite = dias[19]["fecha"] if len(dias) >= 20 else "9999"
+        for x in f:
+            if x["fecha"] > limite:
+                break
+            if ti(x["h"], x["l"]):
+                out["habria"] = "invalidada"; break
+            if to(x["h"], x["l"]):
+                out["habria"] = "acertada"; break
+    return out
+
+
+def seguimiento():
+    ideas = cargar_ideas()
+    if not ideas:
+        print("Seguimiento: todavía no hay ideas registradas."); return
+    abiertas, recientes = [], []
+    for i in ideas:
+        try:
+            e = evaluar(i)
+        except SinDatos as ex:
+            print(f"{i['id']}: sin datos ({ex})"); continue
+        if e["estado"] in VIVAS:
+            abiertas.append((i, e))
+        elif e["fecha"] and e["fecha"] >= (HOY - dt.timedelta(days=7)).isoformat():
+            recientes.append((i, e))
+    print(f"== SEGUIMIENTO ({len(abiertas)} vivas)")
+    for i, e in abiertas:
+        d = dec(i["precio_ref"])
+        if e["estado"] == "esperando":
+            print(f"🕓 {i['simbolo']} {SECCIONES[i['seccion']]} CONDICIONADA, esperando: {texto_condicion(i)} → {i['direccion']} {i['prob']:.0f}% "
+                  f"(del {i['fecha']}, hasta {i['hasta']}) · último cierre {n(e['actual'], d)} · objetivo {n(i['objetivo'], d)} · "
+                  f"invalidación {n(i['invalidacion'], d)} · catalizador: {i['catalizador']}")
+            continue
+        print(f"⏳ {i['simbolo']} {SECCIONES[i['seccion']]} {i['direccion']} {i['prob']:.0f}% (del {i['fecha']}, hasta {i['hasta']}) · "
+              f"ref {n(ref_idea(i), d)} · entrada {n(e['entrada'], d) if e.get('entrada') else 'aún no'} → ahora {n(e['actual'], d)} · objetivo {n(i['objetivo'], d)} · invalidación {n(i['invalidacion'], d)} · "
+              f"avance {n(e['avance_%'], 0)}% · catalizador: {i['catalizador']}")
+        if i.get("condicion"):
+            print(f"   (condicionada, activada con el cierre del {e.get('activada')}: {texto_condicion(i)})")
+    print(f"== CERRADAS ÚLTIMOS 7 DÍAS ({len(recientes)})")
+    for i, e in recientes:
+        print(f"{ICONO[e['estado']]} {i['simbolo']} {e['estado']} el {e['fecha']} · "
+              + (f"no cuenta ({e.get('nota', '')})" if e["estado"] in NO_CUENTAN else f"resultado {n(e['R'], 1)} R (teórico)"))
+
+
+def marcador(dias=7):
+    ideas = cargar_ideas()
+    if not ideas:
+        print("📊 Marcador: todavía no hay ideas registradas."); return
+    ev = []
+    for i in ideas:
+        try:
+            ev.append((i, evaluar(i)))
+        except SinDatos:
+            pass
+    desde = (HOY - dt.timedelta(days=dias - 1)).isoformat()  # 7 días contando hoy (el viernes anterior ya salió en su marcador)
+
+    def stats(lista):
+        cer = [(i, e) for i, e in lista if e["estado"] not in NO_CUENTAN]
+        ac = sum(1 for _, e in cer if e["estado"] == "acertada")
+        rt = sum(e["R"] for _, e in cer)
+        return len(cer), ac, rt
+    sem = [(i, e) for i, e in ev if e["fecha"] and e["fecha"] >= desde]
+    L = [f"📊 MARCADOR DEL ECONOMISTA · semana hasta {HOY.strftime('%d/%m')}", AVISO_TEORICO, ""]
+    if sem:
+        L.append("Cerradas esta semana:")
+        for i, e in sem:
+            L.append(f"{ICONO[e['estado']]} {i['simbolo']} ({SECCIONES[i['seccion']]}, {i['direccion']} {i['prob']:.0f}%) → {e['estado']}"
+                     + ("" if e["estado"] in NO_CUENTAN else f" · {n(e['R'], 1)} R"))
+        c, a, r = stats(sem)
+        az = [azar(i) for i, e in sem if e["estado"] not in NO_CUENTAN]
+        L.append(f"Semana: {a}/{c} acertadas · resultado {n(r, 1)} R (1 R = lo que se arriesgaba en cada idea)")
+        if az:
+            L.append(f"Por azar se esperaría acertar {100 * sum(az) / len(az):.0f}% y 0 R de media")
+    else:
+        L.append("Esta semana no se ha cerrado ninguna idea.")
+    cer_tot = [(i, e) for i, e in ev if e["estado"] not in NO_CUENTAN]
+    raras = [(i, e) for i, e in ev if e["estado"] in ("no_activada", "indeterminada", "sin_datos")]
+    if raras:
+        L += ["", f"No cuentan ({len(raras)}): " + "; ".join(f"{i['simbolo']} {e['estado']}" for i, e in raras[-8:])]
+    if cer_tot:
+        a_tot = sum(1 for _, e in cer_tot if e["estado"] == "acertada")
+        az_tot = 100 * sum(azar(i) for i, _ in cer_tot) / len(cer_tot)
+        r_med = sum(e["R"] for _, e in cer_tot) / len(cer_tot)
+        L += ["", f"¿MEJOR QUE EL AZAR? (referencia aproximada: azar sin tendencia, mismas distancias) Histórico: acierta {100 * a_tot / len(cer_tot):.0f}% (azar ≈ {az_tot:.0f}%) · "
+                  f"{n(r_med, 2)} R por idea (azar ≈ 0 R)"]
+    L += ["", "Histórico por sección:"]
+    for s, nom in SECCIONES.items():
+        c, a, r = stats([(i, e) for i, e in ev if i["seccion"] == s])
+        if c:
+            L.append(f"{nom}: {a}/{c} acertadas ({100 * a / c:.0f}%) · {n(r, 1)} R en total · {n(r / c, 2)} R por idea")
+    L += ["", "Prueba de honestidad (¿se cumplen sus %?):"]
+    for lo, hi in ((60, 65), (65, 70), (70, 80), (80, 101)):
+        c, a, _ = stats([(i, e) for i, e in ev if lo <= i["prob"] < hi])
+        if c:
+            L.append(f"Dijo {lo}-{min(hi, 100) - (1 if hi <= 100 else 0)}%: acertó {a}/{c} = {100 * a / c:.0f}%")
+    des = [d for d in leer_jsonl(DESCARTES) if d["fecha"] >= desde]
+    if des:
+        buenos = []
+        for d in des:
+            try:
+                r = evaluar_descarte(d)
+            except SinDatos:
+                continue
+            if r.get("habria") == "acertada" or (r.get("mov_5s_%") or 0) >= 2 * (d.get("foto", {}).get("atr_%") or 99):
+                buenos.append(f"{d['simbolo']} ({d['direccion_considerada']}, {r.get('habria') or n(r.get('mov_5s_%'), 1) + '% en 5 sesiones'})")
+        L += ["", f"Descartadas esta semana: {len(des)}" + (" · habrían funcionado: " + ", ".join(buenos) if buenos else " · ninguna habría funcionado claramente")]
+    ab = [(i, e) for i, e in ev if e["estado"] == "abierta"]
+    L += ["", f"Abiertas: {len(ab)}" + (" · " + ", ".join(f"{i['simbolo']} ({n(e['avance_%'], 0)}%)" for i, e in ab) if ab else "")]
+    esp = [i for i, e in ev if e["estado"] == "esperando"]
+    if esp:
+        L.append(f"Condicionadas esperando su señal: {len(esp)} · " + ", ".join(f"{i['simbolo']} {texto_condicion(i)}" for i in esp))
+    tot, _, _ = stats(ev)
+    if tot < 20:
+        L.append(f"⚠️ Con {tot} ideas cerradas aún no hay muestra suficiente para sacar conclusiones (hacen falta 20-30).")
+    print("\n".join(L))
+
+
+# ---------- marcos temporales (1h, 4h, diario, semanal) ----------
+
+MARCOS = {"1h": 3600, "4h": 14400, "1d": 86400, "1w": 7 * 86400}
+NOMBRE_MARCO = {"1h": "de 1 h", "4h": "de 4 h", "1d": "diaria", "1w": "semanal"}
+
+
+def _fin_diaria(fecha, fn):
+    """Momento (UTC) en que CIERRA la vela diaria de esa fecha según el mercado."""
+    d = dt.datetime.fromisoformat(fecha).replace(tzinfo=dt.timezone.utc)
+    if fn is velas_alpaca:
+        return d + dt.timedelta(hours=21)            # 16:00 de Nueva York (21:00 UTC en invierno; antes en verano)
+    if fn is velas_eodhd:
+        return d + dt.timedelta(hours=16, minutes=45)  # cierre de las bolsas europeas (17:35 Madrid) con margen
+    return d + dt.timedelta(days=1)                   # cripto (vela UTC) y FRED
+
+
+def _madrid(ts):
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).astimezone(MADRID).strftime("%Y-%m-%d %H:%M")
+
+
+def velas_marco(sym, marco):
+    """Velas en ORDEN del marco pedido: {"fecha" (hora local de apertura), "ini", "fin" (timestamps UTC), o,h,l,c,v}.
+    1h y 4h: cripto (Binance) y EE. UU. (Alpaca, incluye fuera de horario). Diario y semanal: todo."""
+    if marco not in MARCOS:
+        raise SinDatos("marco debe ser 1h, 4h, 1d o 1w")
+    fn, arg, _ = resolver(sym)
+    if marco in ("1h", "4h"):
+        if fn is velas_binance:
+            d = get(f"https://api.binance.com/api/v3/klines?symbol={arg}&interval={marco}&limit=1000")
+            raw = [(k[0] / 1000, float(k[1]), float(k[2]), float(k[3]), float(k[4]), float(k[7])) for k in d]
+        elif fn is velas_alpaca:
+            s = arg.upper()
+            h = {"APCA-API-KEY-ID": K.get("ALPACA_KEY_ID", ""), "APCA-API-SECRET-KEY": K.get("ALPACA_SECRET_KEY", "")}
+            ini = (HOY - dt.timedelta(days=60 if marco == "1h" else 240)).isoformat()
+            fin = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            raw, token = [], None
+            while True:
+                u = (f"https://data.alpaca.markets/v2/stocks/bars?symbols={urllib.parse.quote(s)}&timeframe="
+                     f"{'1Hour' if marco == '1h' else '4Hour'}&start={ini}&end={fin}&feed=sip&adjustment=all&limit=10000")
+                if token:
+                    u += f"&page_token={token}"
+                d = get(u, h)
+                raw += [(dt.datetime.fromisoformat(b["t"].replace("Z", "+00:00")).timestamp(), b["o"], b["h"], b["l"], b["c"], b["v"])
+                        for b in (d.get("bars") or {}).get(s, [])]
+                token = d.get("next_page_token")
+                if not token:
+                    break
+        else:
+            raise SinDatos("velas de 1 h y 4 h solo hay para cripto y EE. UU.; Europa, índices, divisas y materias primas: diario o semanal")
+        if not raw:
+            raise SinDatos(f"sin velas de {marco} para {sym}")
+        return [{"fecha": _madrid(t), "ini": t, "fin": t + MARCOS[marco], "o": o, "h": hi, "l": lo, "c": c, "v": v}
+                for t, o, hi, lo, c, v in raw]
+    f, _ = fn(arg)
+    dias = [dict(x, ini=dt.datetime.fromisoformat(x["fecha"]).replace(tzinfo=dt.timezone.utc).timestamp(),
+                 fin=_fin_diaria(x["fecha"], fn).timestamp()) for x in f]
+    if marco == "1d":
+        return dias
+    semanas = {}
+    for x in dias:  # semana de lunes a domingo
+        lunes = dt.date.fromisoformat(x["fecha"]) - dt.timedelta(days=dt.date.fromisoformat(x["fecha"]).weekday())
+        s = semanas.get(lunes)
+        if s is None:
+            ultimo = lunes + dt.timedelta(days=6 if fn is velas_binance else 4)
+            semanas[lunes] = {"fecha": lunes.isoformat(), "ini": x["ini"], "fin": _fin_diaria(ultimo.isoformat(), fn).timestamp(),
+                              "o": x["o"], "h": x["h"], "l": x["l"], "c": x["c"], "v": x["v"]}
+        else:
+            s["h"], s["l"], s["c"], s["v"] = max(s["h"], x["h"]), min(s["l"], x["l"]), x["c"], (s["v"] or 0) + (x["v"] or 0)
+    return [semanas[k] for k in sorted(semanas)]
+
+
+def ficha_marco(sym, marco, n_velas=12):
+    """Análisis técnico en el marco pedido (para 1d, `ficha` completa)."""
+    f = velas_marco(sym, marco)
+    if len(f) < 30:
+        raise SinDatos(f"pocas velas de {marco} ({len(f)})")
+    cs = [x["c"] for x in f]
+    precio, a = cs[-1], atr(f)
+    sop, res = niveles(f, precio, a)
+    d = dec(precio)
+    ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+    en_curso = f[-1]["fin"] > ahora
+    L = [f"== {sym.upper()} · velas {({'1d': 'diarias', '1w': 'semanales'}).get(marco, NOMBRE_MARCO[marco])} ({len(f)} velas, horas de Madrid)",
+         f"Precio: {n(precio, d)} · variación última vela {n(pct(cs[-1], cs[-2]))}% · 6 velas {n(pct(cs[-1], cs[-7]))}% · 20 velas {n(pct(cs[-1], cs[-21]))}%",
+         f"Medias ({NOMBRE_MARCO[marco]}): SMA20 {n(sma(cs, 20), d)} · SMA50 {n(sma(cs, 50), d)} · SMA200 {n(sma(cs, 200), d)} · RSI14 {n(rsi(cs), 1)}"
+         + ("  (incluyen la vela en curso, como TradingView)" if en_curso else ""),
+         f"Volatilidad: ATR14 {n(a, d)} = {n(a / precio * 100 if a else None)}% por vela",
+         "Soportes: " + ("; ".join(f"{n(x['nivel'], d)} ({x['toques']} toques, último {x['ultimo']})" for x in sop) or "ninguno claro"),
+         "Resistencias: " + ("; ".join(f"{n(x['nivel'], d)} ({x['toques']} toques, último {x['ultimo']})" for x in res) or "ninguna clara"),
+         f"Últimas {n_velas} velas (apertura · máx · mín · cierre):"]
+    for x in f[-n_velas:]:
+        L.append(f"  {x['fecha']}  {n(x['o'], d)} · {n(x['h'], d)} · {n(x['l'], d)} · {n(x['c'], d)}"
+                 + ("  ← en curso, cierra " + (_madrid(x["fin"])[11:] if marco in ("1h", "4h") else _madrid(x["fin"])) if x["fin"] > ahora else ""))
+    return "\n".join(L)
+
+
+# ---------- análisis técnico completo por marcos (comando `tecnico`, sin IA) ----------
+# Todo se calcula con velas YA CERRADAS (igual que las condiciones de las ideas): la vela en curso solo da el precio actual.
+
+def ema_serie(xs, n):
+    out = [None] * len(xs)
+    if len(xs) < n:
+        return out
+    e = sum(xs[:n]) / n
+    out[n - 1], k = e, 2 / (n + 1)
+    for i in range(n, len(xs)):
+        e = xs[i] * k + e * (1 - k)
+        out[i] = e
+    return out
+
+
+def _ema_desde(xs, n):
+    """EMA de una serie que empieza con huecos (None)."""
+    i0 = next((i for i, x in enumerate(xs) if x is not None), len(xs))
+    return [None] * i0 + ema_serie(xs[i0:], n)
+
+
+def _sma_serie(xs, n):
+    out = [None] * len(xs)
+    for i in range(n - 1, len(xs)):
+        w = xs[i - n + 1:i + 1]
+        if None not in w:
+            out[i] = sum(w) / n
+    return out
+
+
+def rsi_serie(xs, n=14):
+    out = [None] * len(xs)
+    if len(xs) <= n:
+        return out
+    g = p = 0.0
+    for i in range(1, n + 1):
+        d = xs[i] - xs[i - 1]; g += max(d, 0); p += max(-d, 0)
+    g /= n; p /= n
+    out[n] = 100.0 if p == 0 else 100 - 100 / (1 + g / p)
+    for i in range(n + 1, len(xs)):
+        d = xs[i] - xs[i - 1]
+        g = (g * (n - 1) + max(d, 0)) / n; p = (p * (n - 1) + max(-d, 0)) / n
+        out[i] = 100.0 if p == 0 else 100 - 100 / (1 + g / p)
+    return out
+
+
+def macd_serie(cs, rap=12, len_=26, sen=9):
+    a, b = ema_serie(cs, rap), ema_serie(cs, len_)
+    m = [x - y if x is not None and y is not None else None for x, y in zip(a, b)]
+    s = _ema_desde(m, sen)
+    h = [x - y if x is not None and y is not None else None for x, y in zip(m, s)]
+    return m, s, h
+
+
+def estocastico_rsi_serie(cs, n=14, k=3, d=3):
+    r = rsi_serie(cs, n)
+    st = [None] * len(r)
+    for i in range(n - 1, len(r)):
+        w = r[i - n + 1:i + 1]
+        if None not in w:
+            lo, hi = min(w), max(w)
+            st[i] = 50.0 if hi == lo else (r[i] - lo) / (hi - lo) * 100
+    K = _sma_serie(st, k)
+    return K, _sma_serie(K, d)
+
+
+def bollinger_serie(cs, n=20, k=2.0):
+    """(media, superior, inferior, anchura %) por vela."""
+    out = [None] * len(cs)
+    for i in range(n - 1, len(cs)):
+        w = cs[i - n + 1:i + 1]
+        m = sum(w) / n
+        sd = (sum((x - m) ** 2 for x in w) / n) ** 0.5
+        out[i] = (m, m + k * sd, m - k * sd, (2 * k * sd / m * 100) if m else None)
+    return out
+
+
+def ultimo_cruce(a, b, max_atras=30):
+    """(velas atrás, 'arriba'|'abajo') del último cruce de la serie a sobre b (serie o número fijo), o None."""
+    L = len(a)
+    for j in range(L - 1, max(L - 1 - max_atras, 0), -1):
+        bj, bp = (b[j], b[j - 1]) if isinstance(b, list) else (b, b)
+        if None in (a[j], a[j - 1], bj, bp):
+            return None
+        if a[j - 1] <= bp and a[j] > bj:
+            return (L - 1 - j, "arriba")
+        if a[j - 1] >= bp and a[j] < bj:
+            return (L - 1 - j, "abajo")
+    return None
+
+
+def pivotes(f, w=3):
+    """Índices de máximos y mínimos locales (w velas a cada lado: las últimas w velas aún no pueden serlo)."""
+    alt, baj = [], []
+    for i in range(w, len(f) - w):
+        ven = f[i - w:i + w + 1]
+        if f[i]["h"] == max(x["h"] for x in ven):
+            alt.append(i)
+        if f[i]["l"] == min(x["l"] for x in ven):
+            baj.append(i)
+    return alt, baj
+
+
+def fibonacci(f, n=100):
+    """Retrocesos y extensiones del tramo entre el máximo y el mínimo de las últimas n velas."""
+    t = f[-n:]
+    base = len(f) - len(t)
+    ih = max(range(len(t)), key=lambda i: t[i]["h"])
+    il = min(range(len(t)), key=lambda i: t[i]["l"])
+    hi, lo = t[ih]["h"], t[il]["l"]
+    if hi <= lo or ih == il:
+        return None
+    sube = il < ih  # tramo alcista (del mínimo al máximo): los retrocesos se cuentan hacia abajo
+    r = hi - lo
+    ret = {p: (hi - r * p if sube else lo + r * p) for p in (0.236, 0.382, 0.5, 0.618, 0.786)}
+    ext = {p: (lo + r * p if sube else hi - r * p) for p in (1.272, 1.618)}
+    ini = base + (il if sube else ih)
+    return {"tramo": "alcista" if sube else "bajista", "desde": f[ini]["fecha"], "desde_precio": lo if sube else hi,
+            "hasta": f[base + (ih if sube else il)]["fecha"], "hasta_precio": hi if sube else lo,
+            "retrocesos": ret, "extensiones": ext, "i_inicio": ini}
+
+
+def vwap(f):
+    num = den = 0.0
+    for x in f:
+        if x.get("v"):
+            num += (x["h"] + x["l"] + x["c"]) / 3 * x["v"]; den += x["v"]
+    return num / den if den else None
+
+
+def perfil_volumen(f, nb=24):
+    """Volumen por precio: POC (precio con más volumen) y zona de valor (70% del volumen alrededor del POC)."""
+    if not f or not any(x.get("v") for x in f):
+        return None
+    lo, hi = min(x["l"] for x in f), max(x["h"] for x in f)
+    if hi <= lo:
+        return None
+    paso, bins = (hi - lo) / nb, [0.0] * nb
+    for x in f:
+        if not x.get("v"):
+            continue
+        a, b = min(int((x["l"] - lo) / paso), nb - 1), min(int((x["h"] - lo) / paso), nb - 1)
+        for j in range(a, b + 1):
+            bins[j] += x["v"] / (b - a + 1)
+    poc = max(range(nb), key=bins.__getitem__)
+    total, dentro, i, j = sum(bins), bins[poc], poc, poc
+    while dentro < 0.7 * total:
+        up = bins[j + 1] if j + 1 < nb else -1
+        dn = bins[i - 1] if i > 0 else -1
+        if up >= dn:
+            j += 1; dentro += up
+        else:
+            i -= 1; dentro += dn
+    return {"poc": lo + (poc + 0.5) * paso, "val": lo + i * paso, "vah": lo + (j + 1) * paso}
+
+
+def patrones_velas(f, a):
+    """Patrones clásicos en las 3 últimas velas cerradas (con la tendencia de las 5 anteriores como contexto)."""
+    out = []
+    if len(f) < 9 or not a:
+        return out
+
+    def partes(x):
+        cu = abs(x["c"] - x["o"]); ra = x["h"] - x["l"]
+        return cu, ra, x["h"] - max(x["o"], x["c"]), min(x["o"], x["c"]) - x["l"]
+    for k in (3, 2, 1):  # k velas desde el final
+        i = len(f) - k
+        x, p, pp = f[i], f[i - 1], f[i - 2]
+        cu, ra, sup, inf = partes(x)
+        if ra <= 0:
+            continue
+        baja = f[i - 1]["c"] < f[i - 6]["c"]  # venía bajando
+        nombre = None
+        cu_p = abs(p["c"] - p["o"])
+        if p["c"] < p["o"] and x["c"] > x["o"] and x["o"] <= p["c"] and x["c"] >= p["o"] and cu > cu_p:
+            nombre = "envolvente alcista" + ("" if baja else " (sin caída previa: menos valor)")
+        elif p["c"] > p["o"] and x["c"] < x["o"] and x["o"] >= p["c"] and x["c"] <= p["o"] and cu > cu_p:
+            nombre = "envolvente bajista" + ("" if not baja else " (sin subida previa: menos valor)")
+        elif abs(pp["c"] - pp["o"]) >= 0.6 * a and abs(p["c"] - p["o"]) <= 0.3 * abs(pp["c"] - pp["o"]) \
+                and pp["c"] < pp["o"] and x["c"] > x["o"] and x["c"] > (pp["o"] + pp["c"]) / 2:
+            nombre = "estrella de la mañana (giro alcista en 3 velas)"
+        elif abs(pp["c"] - pp["o"]) >= 0.6 * a and abs(p["c"] - p["o"]) <= 0.3 * abs(pp["c"] - pp["o"]) \
+                and pp["c"] > pp["o"] and x["c"] < x["o"] and x["c"] < (pp["o"] + pp["c"]) / 2:
+            nombre = "estrella de la tarde (giro bajista en 3 velas)"
+        elif cu_p >= 0.6 * a and max(x["o"], x["c"]) < max(p["o"], p["c"]) and min(x["o"], x["c"]) > min(p["o"], p["c"]) and cu < 0.5 * cu_p:
+            nombre = "harami (indecisión tras una vela grande)"
+        elif inf >= 2 * cu and sup <= 0.25 * ra and ra >= 0.5 * a:
+            nombre = "martillo (rechazo de precios bajos)" if baja else "hombre colgado (posible agotamiento)"
+        elif sup >= 2 * cu and inf <= 0.25 * ra and ra >= 0.5 * a:
+            nombre = "estrella fugaz (rechazo de precios altos)" if not baja else "martillo invertido (posible giro al alza)"
+        elif cu <= 0.1 * ra and ra >= 0.5 * a:
+            nombre = "doji (indecisión)"
+        if nombre:
+            out.append(f"{x['fecha']}: {nombre}")
+    return out
+
+
+def divergencias(f, rs, mc):
+    """Divergencias entre el precio y el RSI o la línea MACD en los dos últimos máximos/mínimos locales (60 velas)."""
+    out = []
+    alt, baj = pivotes(f)
+    lim = len(f) - 60
+    alt, baj = [i for i in alt if i >= lim], [i for i in baj if i >= lim]
+    for nom, s in (("RSI", rs), ("MACD", mc)):
+        if len(baj) >= 2:
+            i1, i2 = baj[-2], baj[-1]
+            if i2 - i1 >= 5 and None not in (s[i1], s[i2]) and f[i2]["l"] < f[i1]["l"] and s[i2] > s[i1]:
+                out.append(f"alcista con {nom}: mínimo más bajo en precio ({f[i1]['fecha']} → {f[i2]['fecha']}) pero no en el {nom}")
+        if len(alt) >= 2:
+            i1, i2 = alt[-2], alt[-1]
+            if i2 - i1 >= 5 and None not in (s[i1], s[i2]) and f[i2]["h"] > f[i1]["h"] and s[i2] < s[i1]:
+                out.append(f"bajista con {nom}: máximo más alto en precio ({f[i1]['fecha']} → {f[i2]['fecha']}) pero no en el {nom}")
+    return out
+
+
+def figuras(f, a, precio):
+    """Figuras sencillas detectadas con máximos y mínimos locales (60 velas). Siempre «posible»: hay que mirarlas."""
+    out = []
+    if not a:
+        return out
+    alt, baj = pivotes(f)
+    lim = len(f) - 60
+    alt, baj = [i for i in alt if i >= lim], [i for i in baj if i >= lim]
+    d = dec(precio)
+    if len(alt) >= 2:
+        i1, i2 = alt[-2], alt[-1]
+        cuello = min(x["l"] for x in f[i1 + 1:i2]) if i2 - i1 >= 2 else None
+        if i2 - i1 >= 5 and abs(f[i1]["h"] - f[i2]["h"]) <= 0.5 * a and min(f[i1]["h"], f[i2]["h"]) - cuello >= a:
+            ok = f[-1]["c"] < cuello
+            out.append(f"{'doble techo CONFIRMADO' if ok else 'posible doble techo'} en ~{n((f[i1]['h'] + f[i2]['h']) / 2, d)} "
+                       f"({f[i1]['fecha']} y {f[i2]['fecha']}); línea clave {n(cuello, d)}"
+                       + ("" if ok else " (se confirmaría con un cierre por debajo)"))
+    if len(baj) >= 2:
+        i1, i2 = baj[-2], baj[-1]
+        cuello = max(x["h"] for x in f[i1 + 1:i2]) if i2 - i1 >= 2 else None
+        if i2 - i1 >= 5 and abs(f[i1]["l"] - f[i2]["l"]) <= 0.5 * a and cuello - max(f[i1]["l"], f[i2]["l"]) >= a:
+            ok = f[-1]["c"] > cuello
+            out.append(f"{'doble suelo CONFIRMADO' if ok else 'posible doble suelo'} en ~{n((f[i1]['l'] + f[i2]['l']) / 2, d)} "
+                       f"({f[i1]['fecha']} y {f[i2]['fecha']}); línea clave {n(cuello, d)}"
+                       + ("" if ok else " (se confirmaría con un cierre por encima)"))
+    if len(alt) >= 3 and len(baj) >= 3:
+        h3, l3 = [f[i]["h"] for i in alt[-3:]], [f[i]["l"] for i in baj[-3:]]
+        techo_baja, suelo_sube = h3[0] > h3[1] > h3[2], l3[0] < l3[1] < l3[2]
+        techo_plano, suelo_plano = max(h3) - min(h3) <= 0.5 * a, max(l3) - min(l3) <= 0.5 * a
+        tipo = None
+        if techo_baja and suelo_sube:
+            tipo = "triángulo simétrico (compresión)"
+        elif techo_plano and suelo_sube:
+            tipo = "triángulo ascendente (techo plano, suelos crecientes)"
+        elif suelo_plano and techo_baja:
+            tipo = "triángulo descendente (suelo plano, techos decrecientes)"
+        if tipo:
+            out.append(f"posible {tipo}: techos {' → '.join(n(x, d) for x in h3)}; suelos {' → '.join(n(x, d) for x in l3)}")
+    return out
+
+
+def _pct_rango(v, serie):
+    s = [x for x in serie if x is not None]
+    return None if v is None or not s else 100 * sum(1 for x in s if x <= v) / len(s)
+
+
+def tecnico_marco(sym, marco, F=None, sin_volumen=False):
+    """Datos técnicos de un marco con velas cerradas. F = velas ya descargadas (opcional)."""
+    todas = F if F is not None else velas_marco(sym, marco)
+    ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+    f = [x for x in todas if x["fin"] <= ahora]
+    if len(f) < 30:
+        raise SinDatos(f"pocas velas cerradas de {marco} ({len(f)})")
+    cs = [x["c"] for x in f]
+    a = atr(f)
+    em = {k: ema_serie(cs, k) for k in (9, 21, 50, 200)}
+    m, s, h = macd_serie(cs)
+    rs = rsi_serie(cs)
+    K, D = estocastico_rsi_serie(cs)
+    bb = bollinger_serie(cs)
+    anch = [x[3] if x else None for x in bb[-120:]]
+    fb = fibonacci(f)
+    con_vol = not sin_volumen and any(x.get("v") for x in f[-20:])
+    vol20 = sma([x["v"] for x in f[-21:-1]], 20) if con_vol else None
+    sop, res = niveles(f, cs[-1], a)
+    R = {"marco": marco, "ultima_cerrada": f[-1]["fecha"], "cierre": cs[-1], "precio_actual": todas[-1]["c"], "atr": a,
+         "ema": {k: v[-1] for k, v in em.items()},
+         "cruce_ema9_21": ultimo_cruce(em[9], em[21]), "cruce_ema50_200": ultimo_cruce(em[50], em[200], 60),
+         "rsi": rs[-1], "estoc_k": K[-1], "estoc_d": D[-1], "cruce_estoc": ultimo_cruce(K, D, 5),
+         "macd": m[-1], "macd_senal": s[-1], "macd_hist": h[-1], "macd_hist_ant": h[-2], "cruce_macd": ultimo_cruce(m, s),
+         "bollinger": bb[-1], "boll_pct_b": ((cs[-1] - bb[-1][2]) / (bb[-1][1] - bb[-1][2])) if bb[-1] and bb[-1][1] > bb[-1][2] else None,
+         "boll_anchura_percentil": _pct_rango(bb[-1][3] if bb[-1] else None, anch),
+         "volumen_vs_media20": (f[-1]["v"] / vol20) if vol20 else None,
+         "fibo": fb, "vwap_anclado": vwap(f[fb["i_inicio"]:]) if (fb and con_vol) else None,
+         "perfil": perfil_volumen(f[-120:]) if con_vol else None, "perfil_velas": min(120, len(f)),
+         "soportes": sop, "resistencias": res,
+         "divergencias": divergencias(f, rs, m), "patrones": patrones_velas(f, a), "figuras": figuras(f, a, cs[-1])}
+    if marco in ("1h", "4h") and con_vol:  # VWAP de la semana en curso (desde el lunes 00:00 de Madrid)
+        hoy_m = dt.datetime.now(MADRID)
+        lunes = (hoy_m - dt.timedelta(days=hoy_m.weekday())).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        R["vwap_semana"] = vwap([x for x in f if x["ini"] >= lunes])
+    return R
+
+
+def _txt_cruce(c, que):
+    if not c:
+        return ""
+    return f" · {que} cruzó hacia {c[1]} {'en la última vela' if c[0] == 0 else f'hace {c[0]} velas'}"
+
+
+def texto_tecnico_marco(R, d):
+    e = R["ema"]
+    sobre = [k for k in (9, 21, 50, 200) if e[k] is not None and R["cierre"] > e[k]]
+    hay = [k for k in (9, 21, 50, 200) if e[k] is not None]
+    nombre = {"1h": "1 h", "4h": "4 h", "1d": "DIARIO", "1w": "SEMANAL"}[R["marco"]]
+    L = [f"-- {nombre} · última vela cerrada {('semana del ' if R['marco'] == '1w' else '') + R['ultima_cerrada']} (cierre {n(R['cierre'], d)}) · ATR14 {n(R['atr'], d)}",
+         "Tendencia: " + " · ".join(f"EMA{k} {n(e[k], d)}" for k in (9, 21, 50, 200))
+         + f" → cierre sobre {len(sobre)} de {len(hay)} medias"
+         + _txt_cruce(R["cruce_ema9_21"], "EMA9/EMA21") + _txt_cruce(R["cruce_ema50_200"], "EMA50/EMA200"),
+         f"Impulso: RSI14 {n(R['rsi'], 1)} · RSI estocástico K {n(R['estoc_k'], 0)} / D {n(R['estoc_d'], 0)}"
+         + _txt_cruce(R["cruce_estoc"], "K/D")
+         + f" · MACD {n(R['macd'], d)} / señal {n(R['macd_senal'], d)}, histograma {n(R['macd_hist'], d)} "
+         + ("(creciendo)" if R["macd_hist"] is not None and R["macd_hist_ant"] is not None and R["macd_hist"] > R["macd_hist_ant"] else "(menguando)")
+         + _txt_cruce(R["cruce_macd"], "MACD/señal")]
+    if R["bollinger"]:
+        m_, up, lo, _ = R["bollinger"]
+        pc = R["boll_anchura_percentil"]
+        L.append(f"Bollinger (20,2): {n(lo, d)} – {n(up, d)} (media {n(m_, d)}) · %B {n(R['boll_pct_b'], 2)}"
+                 + (f" · anchura en el percentil {n(pc, 0)} de las últimas 120 velas" if pc is not None else "")
+                 + (" → BANDAS ESTRECHAS (compresión: suele venir un movimiento fuerte, sin decir hacia dónde)" if pc is not None and pc <= 15 else ""))
+    v = []
+    if R["volumen_vs_media20"] is not None:
+        v.append(f"última vela {n(R['volumen_vs_media20'])}× la media de 20")
+    if R.get("vwap_semana"):
+        v.append(f"VWAP de la semana {n(R['vwap_semana'], d)}")
+    if R["perfil"]:
+        p = R["perfil"]
+        v.append(f"perfil de {R['perfil_velas']} velas: más volumen en {n(p['poc'], d)}, zona de valor {n(p['val'], d)} – {n(p['vah'], d)}")
+    L.append("Volumen: " + (" · ".join(v) if v else "sin datos de volumen en este mercado"))
+    fb = R["fibo"]
+    if fb:
+        L.append(f"Fibonacci del tramo {fb['tramo']} {n(fb['desde_precio'], d)} ({fb['desde']}) → {n(fb['hasta_precio'], d)} ({fb['hasta']}): "
+                 + " · ".join(f"{n(p * 100, 1)}% {n(x, d)}" for p, x in fb["retrocesos"].items())
+                 + " · extensiones " + " · ".join(f"{n(p * 100, 1)}% {n(x, d)}" for p, x in fb["extensiones"].items())
+                 + (f" · VWAP anclado al inicio del tramo {n(R['vwap_anclado'], d)}" if R["vwap_anclado"] else ""))
+    tq = lambda x: f"{n(x['nivel'], d)} ({x['toques']} {'toque' if x['toques'] == 1 else 'toques'})"
+    L.append("Soportes: " + ("; ".join(tq(x) for x in R["soportes"]) or "ninguno claro")
+             + " · Resistencias: " + ("; ".join(tq(x) for x in R["resistencias"]) or "ninguna clara"))
+    L.append("Divergencias: " + ("; ".join(R["divergencias"]) or "ninguna en los dos últimos máximos/mínimos"))
+    L.append("Velas: " + ("; ".join(R["patrones"]) or "ningún patrón clásico en las 3 últimas"))
+    L.append("Figuras: " + ("; ".join(R["figuras"]) or "ninguna clara"))
+    return L
+
+
+def confluencias(datos, precio, atr_d):
+    """Zonas donde coinciden niveles de varios marcos o métodos (las más cercanas por encima y por debajo)."""
+    tol = max((atr_d or precio * 0.02) * 0.25, precio * 0.002)
+    lv = []
+    nom = {"1h": "1h", "4h": "4h", "1d": "diario", "1w": "semanal"}
+    for R in datos:
+        mk = nom[R["marco"]]
+        for x in R["soportes"] + R["resistencias"]:
+            lv.append((x["nivel"], f"sop/res {mk} ({x['toques']} {'toque' if x['toques'] == 1 else 'toques'})", mk))
+        for k in (50, 200):
+            if R["ema"][k]:
+                lv.append((R["ema"][k], f"EMA{k} {mk}", mk))
+        if R["fibo"]:
+            for p in (0.382, 0.5, 0.618):
+                lv.append((R["fibo"]["retrocesos"][p], f"Fibo {n(p * 100, 1)}% {mk}", mk))
+        if R["perfil"]:
+            lv.append((R["perfil"]["poc"], f"más volumen {mk}", mk))
+        if R["vwap_anclado"]:
+            lv.append((R["vwap_anclado"], f"VWAP anclado {mk}", mk))
+    lv = [x for x in lv if abs(x[0] - precio) <= 6 * (atr_d or precio * 0.02)]
+    lv.sort()
+    grupos = []
+    for x in lv:
+        if grupos and x[0] - grupos[-1][0][0] <= 2 * tol:  # la zona no crece encadenando niveles
+            grupos[-1].append(x)
+        else:
+            grupos.append([x])
+    zonas = []
+    for g in grupos:
+        marcos = {x[2] for x in g}
+        if len(g) >= 3 or (len(g) >= 2 and len(marcos) >= 2):
+            c = sum(x[0] for x in g) / len(g)
+            zonas.append({"nivel": c, "de": g[0][0], "a": g[-1][0], "fuentes": [x[1] for x in g], "marcos": sorted(marcos)})
+    abajo = sorted([z for z in zonas if z["nivel"] < precio], key=lambda z: -z["nivel"])[:3]
+    arriba = sorted([z for z in zonas if z["nivel"] >= precio], key=lambda z: z["nivel"])[:3]
+    return abajo, arriba
+
+
+def tecnico(sym, marcos=None):
+    """Datos técnicos completos en varios marcos + confluencias (dict)."""
+    fn, arg, nota = resolver(sym)
+    sin_vol = fn is velas_fred or (fn is velas_eodhd and arg.endswith((".INDX", ".FOREX")))  # volumen no fiable
+    intradia = fn in (velas_binance, velas_alpaca)
+    marcos = marcos or (["1h", "4h", "1d", "1w"] if intradia else ["1d", "1w"])
+    if not intradia and any(m in ("1h", "4h") for m in marcos):
+        nota = ((nota + " ") if nota else "") + "Este mercado solo tiene velas diarias y semanales."
+        marcos = [m for m in marcos if m not in ("1h", "4h")] or ["1d", "1w"]
+    diario = velas_marco(sym, "1d")
+    ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+    atr_d = atr([x for x in diario if x["fin"] <= ahora])
+    datos, errores = [], []
+    for m in marcos:
+        try:
+            datos.append(tecnico_marco(sym, m, diario if m == "1d" else None, sin_vol))
+        except SinDatos as e:
+            errores.append(f"{m}: {e}")
+    if not datos:
+        raise SinDatos("; ".join(errores) or "sin datos")
+    precio = datos[0]["precio_actual"]
+    abajo, arriba = confluencias(datos, precio, atr_d)
+    return {"simbolo": sym.upper(), "nota": nota, "precio": precio, "atr_diario": atr_d, "marcos": datos,
+            "errores": errores, "confluencias_abajo": abajo, "confluencias_arriba": arriba}
+
+
+def texto_tecnico(T):
+    d = dec(T["precio"])
+    L = [f"== TÉCNICO {T['simbolo']} · precio ahora {n(T['precio'], d)} · ATR diario {n(T['atr_diario'], d)} "
+         f"(indicadores con velas cerradas; horas de Madrid)"]
+    if T["nota"]:
+        L.append("⚠ " + T["nota"])
+    for R in T["marcos"]:
+        L += texto_tecnico_marco(R, d)
+    for e in T["errores"]:
+        L.append(f"-- {e} (sin datos de ese marco)")
+
+    def z(x):
+        dist = abs(x["nivel"] - T["precio"]) / T["atr_diario"] if T["atr_diario"] else None
+        return (f"{n(x['de'], d)}–{n(x['a'], d)}" if x["a"] - x["de"] > 0 else n(x["nivel"], d)) \
+            + (f" (a {n(dist, 1)} ATR diarios)" if dist is not None else "") + ": " + ", ".join(x["fuentes"])
+    L.append("-- CONFLUENCIAS (niveles que coinciden en varios marcos o métodos)")
+    L.append("Por encima: " + (" | ".join(z(x) for x in T["confluencias_arriba"]) or "ninguna cercana"))
+    L.append("Por debajo: " + (" | ".join(z(x) for x in T["confluencias_abajo"]) or "ninguna cercana"))
+    L.append("Son datos calculados, no señales: los patrones y figuras se detectan por programa y hay que juzgarlos.")
+    return "\n".join(L)
+
+
+def foto_tecnico(T):
+    """Resumen compacto de lo que mostraba `tecnico` (para la foto de ideas y descartes)."""
+    out = {}
+    for R in T["marcos"]:
+        out[R["marco"]] = {k: R[k] for k in ("ultima_cerrada", "cierre", "atr", "ema", "rsi", "estoc_k", "estoc_d", "macd",
+                                            "macd_senal", "macd_hist", "volumen_vs_media20", "divergencias", "patrones", "figuras")}
+        if R["bollinger"]:
+            out[R["marco"]]["bollinger"] = {"inf": R["bollinger"][2], "sup": R["bollinger"][1], "anchura_percentil": R["boll_anchura_percentil"]}
+        if R["fibo"]:
+            out[R["marco"]]["fibo"] = {k: R["fibo"][k] for k in ("tramo", "desde_precio", "hasta_precio")}
+        if R["perfil"]:
+            out[R["marco"]]["perfil"] = R["perfil"]
+    out["confluencias"] = [{"nivel": x["nivel"], "fuentes": x["fuentes"]} for x in T["confluencias_abajo"] + T["confluencias_arriba"]]
+    return out
+
+
+# ---------- condiciones sobre indicadores, en cualquier marco y combinables (ideas condicionadas «compuestas») ----------
+# Cada parte: {"dato": cierre|rsi|estocastico|macd|ema|sma, "periodo": N, "marco": 1h|4h|1d|1w,
+#              "cond": sobre|bajo|cruza-arriba|cruza-abajo, y "nivel": número  o  "ref": emaN|smaN|senal|d}
+# Se cumplen TODAS a la vez, mirando solo velas YA CERRADAS después del registro:
+#  - «sobre/bajo» = estado en la última vela cerrada de su marco;
+#  - «cruza» = el cruce ocurrió en la última vela cerrada de su marco (y esa vela cerró después del registro), así que
+#    vale mientras esa vela sea la última (p. ej. un cruce en 4 h vale 4 horas para que se cumplan las demás partes).
+# Activación = primer cierre de vela (de cualquiera de sus marcos) en que todo se cumple. Entrada = primer precio después.
+
+DATOS_COND = ("cierre", "rsi", "estocastico", "macd", "ema", "sma")
+CONDS = ("sobre", "bajo", "cruza-arriba", "cruza-abajo")
+ACTIVACIONES = os.path.join(DATOS, "activaciones.jsonl")  # activación de cada condicionada compuesta (no cambia)
+_activaciones = None
+_velas_marco_cache = {}
+
+
+def _velas_marco_c(sym, marco):
+    k = (sym.upper(), marco)
+    if k not in _velas_marco_cache:
+        _velas_marco_cache[k] = velas_marco(sym, marco)
+    return _velas_marco_cache[k]
+
+
+def validar_partes(sym, partes):
+    if not isinstance(partes, list) or not 1 <= len(partes) <= 3:
+        raise SinDatos("condiciones: entre 1 y 3 partes")
+    intradia = resolver(sym)[0] in (velas_binance, velas_alpaca)
+    out = []
+    for p in partes:
+        if not isinstance(p, dict):
+            raise SinDatos("cada condición es un objeto con dato, marco, cond y nivel o ref")
+        q = {"dato": str(p.get("dato", "")).lower(), "marco": str(p.get("marco") or "1d").lower(), "cond": str(p.get("cond", "")).lower()}
+        if q["dato"] not in DATOS_COND:
+            raise SinDatos(f"dato debe ser uno de {', '.join(DATOS_COND)}")
+        if q["marco"] not in MARCOS:
+            raise SinDatos("marco debe ser 1h, 4h, 1d o 1w")
+        if q["marco"] in ("1h", "4h") and not intradia:
+            raise SinDatos(f"{sym}: velas de 1 h y 4 h solo hay para cripto y EE. UU.; usa 1d o 1w")
+        if q["cond"] not in CONDS:
+            raise SinDatos("cond debe ser sobre, bajo, cruza-arriba o cruza-abajo")
+        if q["dato"] in ("rsi", "estocastico", "ema", "sma"):
+            q["periodo"] = int(p.get("periodo") or (14 if q["dato"] in ("rsi", "estocastico") else 0))
+            if not 2 <= q["periodo"] <= 200:
+                raise SinDatos(f"{q['dato']} necesita periodo entre 2 y 200")
+        tiene_n, tiene_r = p.get("nivel") not in (None, ""), p.get("ref") not in (None, "")
+        if tiene_n == tiene_r:
+            raise SinDatos("cada condición lleva o un nivel (número) o una ref (emaN, smaN, senal o d), no las dos")
+        if tiene_n:
+            q["nivel"] = float(p["nivel"])
+            if not math.isfinite(q["nivel"]):
+                raise SinDatos("nivel no válido")
+            if q["dato"] in ("rsi", "estocastico") and not 0 < q["nivel"] < 100:
+                raise SinDatos("el nivel de RSI o estocástico va entre 0 y 100")
+            if q["dato"] in ("cierre", "ema", "sma") and q["nivel"] <= 0:
+                raise SinDatos("un nivel de precio tiene que ser positivo")
+        else:
+            r = str(p["ref"]).lower().replace(" ", "")
+            ok = (r == "senal" and q["dato"] == "macd") or (r == "d" and q["dato"] == "estocastico") or \
+                 (r[:3] in ("ema", "sma") and r[3:].isdigit() and 2 <= int(r[3:]) <= 200 and q["dato"] in ("cierre", "ema", "sma"))
+            if not ok:
+                raise SinDatos("ref: 'senal' solo con macd, 'd' solo con estocastico, y emaN/smaN solo con cierre, ema o sma")
+            q["ref"] = r
+        out.append(q)
+    return out
+
+
+def _serie(f, dato, periodo=None):
+    cs = [x["c"] for x in f]
+    if dato == "cierre":
+        return cs
+    if dato == "rsi":
+        return rsi_serie(cs, periodo)
+    if dato == "estocastico":
+        return estocastico_rsi_serie(cs, periodo)[0]
+    if dato == "macd":
+        return macd_serie(cs)[0]
+    if dato in ("ema", "sma"):
+        return ema_serie(cs, periodo) if dato == "ema" else _sma_serie(cs, periodo)
+    raise SinDatos(f"dato desconocido {dato}")
+
+
+def _series_parte(f, p):
+    izq = _serie(f, p["dato"], p.get("periodo"))
+    if "nivel" in p:
+        return izq, [p["nivel"]] * len(f)
+    r = p["ref"]
+    if r == "senal":
+        der = macd_serie([x["c"] for x in f])[1]
+    elif r == "d":
+        der = estocastico_rsi_serie([x["c"] for x in f], p.get("periodo") or 14)[1]
+    else:
+        der = _serie(f, r[:3], int(r[3:]))
+    return izq, der
+
+
+def _cumple_parte(izq, der, j, cond):
+    if j < 1 or None in (izq[j], der[j], izq[j - 1], der[j - 1]):
+        return False
+    if cond == "sobre":
+        return izq[j] > der[j]
+    if cond == "bajo":
+        return izq[j] < der[j]
+    if cond == "cruza-arriba":
+        return izq[j - 1] <= der[j - 1] and izq[j] > der[j]
+    return izq[j - 1] >= der[j - 1] and izq[j] < der[j]
+
+
+def texto_parte(p):
+    m = {"1h": "de 1 h", "4h": "de 4 h", "1d": "diario", "1w": "semanal"}[p["marco"]]
+    que = {"cierre": f"el cierre {m}", "rsi": f"el RSI{p.get('periodo')} {m}", "estocastico": f"el RSI estocástico (K) {m}",
+           "macd": f"el MACD {m}", "ema": f"la EMA{p.get('periodo')} {m}", "sma": f"la SMA{p.get('periodo')} {m}"}[p["dato"]]
+    if "nivel" in p:
+        otro = n(p["nivel"], dec(p["nivel"]) if p["dato"] in ("cierre", "ema", "sma") else 1)
+    else:
+        otro = {"senal": "su línea de señal", "d": "su línea D"}.get(p["ref"]) or f"la {p['ref'].upper()}"
+    verbo = {"sobre": "queda por encima de", "bajo": "queda por debajo de",
+             "cruza-arriba": "cruza hacia arriba", "cruza-abajo": "cruza hacia abajo"}[p["cond"]]
+    return f"{que} {verbo} {otro}"
+
+
+def activaciones():
+    global _activaciones
+    if _activaciones is None:
+        _activaciones = {e["id"]: e for e in leer_jsonl(ACTIVACIONES)} if os.path.exists(ACTIVACIONES) else {}
+    return _activaciones
+
+
+def estado_partes(sym, partes):
+    """¿Se cumple ahora cada parte (con la última vela cerrada)? → lista de (cumple, texto con el valor)."""
+    ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+    out = []
+    for p in partes:
+        f = [x for x in _velas_marco_c(sym, p["marco"]) if x["fin"] <= ahora]
+        izq, der = _series_parte(f, p)
+        j = len(f) - 1
+        d = dec(f[-1]["c"]) if p["dato"] in ("cierre", "ema", "sma", "macd") else 1
+        out.append((_cumple_parte(izq, der, j, p["cond"]),
+                    f"{texto_parte(p)}: ahora {n(izq[j], d)} frente a {n(der[j], d)} (vela {f[j]['fecha']})"))
+    return out
+
+
+def activacion_compuesta(i):
+    """Primer cierre de vela posterior al registro y dentro de activa_hasta en que se cumplen todas las partes →
+    {"ts", "fecha", "detalle"}; None si todavía no. Una vez encontrada se guarda y ya no cambia."""
+    if i["id"] in activaciones():
+        return activaciones()[i["id"]]
+    c = i["condicion"]
+    sym, reg = i["simbolo"], registro_utc(i).timestamp()
+    ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+    datos = []
+    for p in c["partes"]:
+        f = [x for x in _velas_marco_c(sym, p["marco"]) if x["fin"] <= ahora]
+        datos.append((p, f, [x["fin"] for x in f]) + _series_parte(f, p))
+    momentos = {}
+    for p, f, fins, _, _ in datos:
+        for x in f:
+            if x["fin"] > reg and x["fecha"][:10] <= c["activa_hasta"]:
+                momentos[x["fin"]] = min(momentos.get(x["fin"], x["fecha"]), x["fecha"])
+    import bisect
+    for t in sorted(momentos):
+        ok = True
+        for p, f, fins, izq, der in datos:
+            j = bisect.bisect_right(fins, t) - 1
+            if p["cond"].startswith("cruza") and (j < 0 or f[j]["fin"] <= reg):
+                ok = False; break
+            if not _cumple_parte(izq, der, j, p["cond"]):
+                ok = False; break
+        if ok:
+            det = []
+            for p, f, fins, izq, der in datos:
+                j = bisect.bisect_right(fins, t) - 1
+                d = dec(f[j]["c"]) if p["dato"] in ("cierre", "ema", "sma", "macd") else 1
+                det.append(f"{texto_parte(p)} ({n(izq[j], d)} frente a {n(der[j], d)}, vela {f[j]['fecha']})")
+            act = {"id": i["id"], "ts": t, "fecha": momentos[t], "momento_madrid": _madrid(t), "detalle": "; ".join(det)}
+            if not os.environ.get("MERCADO_NO_ARCHIVAR"):
+                escribir_jsonl(ACTIVACIONES, act)
+                activaciones()[i["id"]] = act
+            return act
+    return None
+
+
+def _vencida_compuesta(i):
+    c = i["condicion"]
+    ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+    if HOY > dt.date.fromisoformat(c["activa_hasta"]) + dt.timedelta(days=8):
+        return True
+    for p in c["partes"]:  # cada marco tiene ya una vela cerrada que empezó después de activa_hasta
+        f = [x for x in _velas_marco_c(i["simbolo"], p["marco"]) if x["fin"] <= ahora]
+        if not f or f[-1]["fecha"][:10] <= c["activa_hasta"]:
+            return False
+    return True
+
+
+def evaluar_compuesta(i):
+    c = i["condicion"]
+    act = activacion_compuesta(i)
+    fn = resolver(i["simbolo"])[0]
+    if act:
+        t = dt.datetime.fromtimestamp(act["ts"], dt.timezone.utc)
+        if fn in (velas_binance, velas_alpaca):
+            reg = t
+        else:  # solo velas diarias: se entra al día siguiente del cierre que activa
+            reg = (t + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        if reg.date().isoformat() > i["hasta"]:
+            return archivar(i, {"estado": "no_activada", "fecha": act["fecha"][:10], "R": 0.0, "actual": i["precio_ref"],
+                                "nota": "la condición se cumplió al final del plazo: no quedaba tiempo para entrar"})
+        sint = dict(i, fecha=reg.date().isoformat(), registrada_utc=reg.isoformat(), precio_ref=c["nivel"])
+        res = _evaluar_directa(sint)
+        res["activada"] = act["momento_madrid"]
+        return res
+    if _vencida_compuesta(i):
+        return archivar(i, {"estado": "no_activada", "fecha": c["activa_hasta"], "R": 0.0, "actual": i["precio_ref"],
+                            "nota": "la condición no se cumplió dentro de su plazo"})
+    return {"estado": "esperando", "fecha": None, "R": 0.0, "actual": velas_de(i["simbolo"])[-1]["c"], "avance_%": 0.0,
+            "mfe_R": 0.0, "mae_R": 0.0, "entrada": None}
+
+
+# ---------- alertas de mercado (las vigila un programa cada 5 minutos, sin IA) ----------
+
+import fcntl  # noqa: E402
+import subprocess  # noqa: E402
+import uuid  # noqa: E402
+
+ALERTAS = os.path.join(DATOS, "alertas.json")
+DESTINO_ALERTAS = "telegram"
+DATOS_ALERTA = ("precio", "cierre", "sma", "rsi")
+
+
+class _Cerrojo:
+    def __enter__(self):
+        os.makedirs(DATOS, exist_ok=True)
+        self.f = open(ALERTAS + ".cerrojo", "w")
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *a):
+        self.f.close()
+
+
+def _leer_alertas():
+    try:
+        return json.load(open(ALERTAS))
+    except (OSError, ValueError):
+        return []
+
+
+def _guardar_alertas(al):
+    tmp = ALERTAS + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(al, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, ALERTAS)
+
+
+def describir_alerta(a):
+    if a["dato"] == "condicion":
+        return f"condición de la idea {a.get('idea')}: {a.get('texto', '')}"
+    m = NOMBRE_MARCO[a["marco"]]
+    que = {"precio": "el precio", "cierre": f"el cierre de una vela {m}", "sma": f"la SMA{a.get('periodo')} {m}",
+           "rsi": f"el RSI{a.get('periodo')} {m}"}[a["dato"]]
+    return f"{que} de {a['simbolo']} {'por encima' if a['cond'] == 'sobre' else 'por debajo'} de {n(a['nivel'], dec(a['nivel']))}"
+
+
+def valor_alerta(a, desde_ts=None):
+    """(se_cumple, valor, detalle). 'cierre' solo mira velas YA cerradas después de crear la alerta."""
+    if a["dato"] == "condicion":  # condicionada compuesta del economista
+        i = next((x for x in cargar_ideas() if x["id"] == a.get("idea")), None)
+        if not i:
+            raise SinDatos(f"no encuentro la idea {a.get('idea')}")
+        act = activacion_compuesta(i)
+        return (True, None, act["detalle"]) if act else (False, None, "aún no se cumple")
+    cumple = (lambda v: v > a["nivel"]) if a["cond"] == "sobre" else (lambda v: v < a["nivel"])
+    if a["dato"] == "precio":
+        try:
+            f = velas_marco(a["simbolo"], "1h")
+        except SinDatos:
+            f = velas_marco(a["simbolo"], "1d")
+        v = f[-1]["c"]
+        if cumple(v):
+            return True, v, f"precio {n(v, dec(v))} ({f[-1]['fecha']})"
+        # ¿lo TOCÓ entre dos comprobaciones? (velas que empezaron después de crear la alerta)
+        desde = desde_ts or a.get("creada_ts")
+        for x in f:
+            if desde and x["ini"] >= desde:
+                ext = x["h"] if a["cond"] == "sobre" else x["l"]
+                if cumple(ext):
+                    return True, ext, f"tocó {n(ext, dec(ext))} en la vela de {x['fecha']} (ahora {n(v, dec(v))})"
+        return False, v, f"precio {n(v, dec(v))} ({f[-1]['fecha']})"
+    f = velas_marco(a["simbolo"], a["marco"])
+    if a["dato"] == "cierre":
+        ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+        cerradas = [x for x in f if x["fin"] <= ahora and x["fin"] > (desde_ts or a["creada_ts"])]
+        for x in cerradas:
+            if cumple(x["c"]):
+                return True, x["c"], f"vela {NOMBRE_MARCO[a['marco']]} del {x['fecha']} cerró en {n(x['c'], dec(x['c']))}"
+        ult = [x for x in f if x["fin"] <= ahora]
+        v = ult[-1]["c"] if ult else None
+        return False, v, (f"último cierre {n(v, dec(v))} ({ult[-1]['fecha']})" if ult else "sin velas cerradas")
+    cs = [x["c"] for x in f]
+    v = sma(cs, a["periodo"]) if a["dato"] == "sma" else rsi(cs, a["periodo"])
+    if v is None:
+        raise SinDatos(f"no hay velas suficientes para calcular {a['dato']}{a['periodo']} {NOMBRE_MARCO[a['marco']]}")
+    return cumple(v), v, f"{a['dato'].upper()}{a['periodo']} {NOMBRE_MARCO[a['marco']]} = {n(v, dec(v))} · precio {n(cs[-1], dec(cs[-1]))}"
+
+
+def alerta_crear(x, comprobar=True, silencioso=False):
+    for k in ("simbolo", "dato", "cond", "nivel"):
+        if x.get(k) in (None, ""):
+            raise SinDatos(f"falta {k}")
+    a = {"id": "a" + uuid.uuid4().hex[:6], "simbolo": x["simbolo"].upper(), "dato": x["dato"].lower(),
+         "marco": (x.get("marco") or "1d").lower(), "cond": x["cond"].lower(), "nivel": float(x["nivel"]),
+         "urgente": str(x.get("urgente") or "no").lower() in ("si", "sí", "true", "1"),
+         "nota": (x.get("nota") or "")[:300], "perfil": (x.get("perfil") or "mauricio").lower(),
+         "estado": "activa", "creada_ts": dt.datetime.now(dt.timezone.utc).timestamp()}
+    for k in ("posicion", "idea", "papel"):  # vínculos: se cancela sola cuando la posición o la idea terminan
+        if x.get(k):
+            a[k] = str(x[k])[:60]
+    if x.get("texto"):
+        a["texto"] = str(x["texto"])[:400]
+    if a["dato"] not in DATOS_ALERTA and not (a["dato"] == "condicion" and a.get("idea")):
+        raise SinDatos("dato debe ser precio, cierre, sma o rsi")
+    if a["cond"] not in ("sobre", "bajo"):
+        raise SinDatos("cond debe ser sobre o bajo")
+    if a["marco"] not in MARCOS:
+        raise SinDatos("marco debe ser 1h, 4h, 1d o 1w")
+    if a["perfil"] not in ("mauricio", "jarvis"):
+        raise SinDatos("perfil debe ser mauricio o jarvis")
+    if not math.isfinite(a["nivel"]) or a["nivel"] <= 0:
+        raise SinDatos("nivel tiene que ser un número positivo")
+    if a["dato"] in ("sma", "rsi"):
+        a["periodo"] = int(x.get("periodo") or (200 if a["dato"] == "sma" else 14))
+        if not 2 <= a["periodo"] <= 400:
+            raise SinDatos("periodo entre 2 y 400")
+    if comprobar:
+        ok, v, det = valor_alerta(a)
+        if ok:
+            raise SinDatos(f"ya se cumple ahora mismo ({det}): no tiene sentido vigilarlo")
+        a["al_crear"] = det
+    if a.get("posicion") and a["posicion"] not in posiciones_abiertas():
+        raise SinDatos(f"no hay ninguna posición abierta {a['posicion']} (mira `diario posiciones`); crea la alerta sin vincular")
+    if silencioso:
+        return a
+    with _Cerrojo():
+        al = _leer_alertas()
+        if sum(1 for y in al if y["estado"] == "activa") >= 50:
+            raise SinDatos("hay 50 alertas activas: cancela alguna antes")
+        al.append(a)
+        _guardar_alertas(al)
+    print(f"ALERTA CREADA {a['id']}: avisar cuando {describir_alerta(a)}"
+          + (f" · vinculada a la posición {a['posicion']} (se borra sola al cerrarla)" if a.get("posicion") else "")
+          + (" · URGENTE (también de madrugada)" if a["urgente"] else " · si salta de 0 a 8 h, el aviso espera a las 8:00")
+          + f" · ahora: {det}. Se comprueba cada 5 minutos" + (" (Europa/índices: unas pocas veces al día)." if resolver(a["simbolo"])[0] is velas_eodhd else "."))
+
+
+def alerta_lista(perfil=None):
+    al = [a for a in _leer_alertas() if not perfil or a["perfil"] == perfil]
+    act = [a for a in al if a["estado"] == "activa"]
+    print(f"== ALERTAS ACTIVAS ({len(act)})")
+    for a in act:
+        print(f"⏳ {a['id']} · {describir_alerta(a)}" + (" · URGENTE" if a["urgente"] else "")
+              + (f" · automática ({a['papel']} de la idea {a['idea']})" if a.get("idea") else "")
+              + (f" · posición {a['posicion']}" if a.get("posicion") else "") + f" · creada {_madrid(a['creada_ts'])}"
+              + (f" · nota: {a['nota']}" if a["nota"] else "") + (f" · ⚠️ último error: {a['error']}" if a.get("error") else ""))
+    hace7 = dt.datetime.now(dt.timezone.utc).timestamp() - 7 * 86400
+    rec = [a for a in al if a["estado"] != "activa" and a.get("disparada_ts", a.get("cancelada_ts", 0)) > hace7]
+    print(f"== CUMPLIDAS O CANCELADAS EN 7 DÍAS ({len(rec)})")
+    for a in rec:
+        if a["estado"] == "cancelada":
+            print(f"✖️ {a['id']} · {describir_alerta(a)} · cancelada {_madrid(a['cancelada_ts'])}" + (f" ({a['motivo']})" if a.get("motivo") else ""))
+        else:
+            print(f"🔔 {a['id']} · {describir_alerta(a)} · se cumplió {_madrid(a['disparada_ts'])}: {a['detalle']} · "
+                  + ("avisado " + _madrid(a["enviada_ts"]) if a.get("enviada_ts") else "aviso PENDIENTE (espera a las 8:00 o reintento)"))
+
+
+def alerta_cancelar(aid):
+    with _Cerrojo():
+        al = _leer_alertas()
+        for a in al:
+            if a["id"] == aid and a["estado"] == "activa":
+                a["estado"], a["cancelada_ts"] = "cancelada", dt.datetime.now(dt.timezone.utc).timestamp()
+                _guardar_alertas(al)
+                print(f"CANCELADA {aid}: {describir_alerta(a)}")
+                return
+    raise SinDatos(f"no hay ninguna alerta activa con id {aid}")
+
+
+def _enviar_alerta(a):
+    cab = {"objetivo": "💡 Idea del economista: ha tocado el OBJETIVO", "invalidacion": "💡 Idea del economista: ha tocado la INVALIDACIÓN (deja de valer)",
+           "activacion": "💡 Idea condicionada del economista: SE ACTIVA"}.get(a.get("papel"), "🔔 Alerta cumplida")
+    txt = (f"{cab}: {describir_alerta(a)}.\n{a['detalle']}"
+           + ((f"\nLa idea: {a['nota']}" if a.get("idea") else f"\nTu nota: {a['nota']}") if a["nota"] else "")
+           + ("\n(Saltó de madrugada; te lo digo ahora a las 8.)" if a.get("retenida") else ""))
+    cmd = ["/home/usuario/.local/bin/hermes"] + (["-p", "mauricio"] if a["perfil"] == "mauricio" else []) + \
+          ["send", "-q", "-t", DESTINO_ALERTAS, txt]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    return r.returncode == 0
+
+
+OPERACIONES = "/home/usuario/proyectos/trading/mauricio/operaciones.json"
+
+
+def posiciones_abiertas():
+    try:
+        ops = json.load(open(OPERACIONES))
+    except (OSError, ValueError):
+        return set()
+    ops = ops if isinstance(ops, list) else ops.get("operaciones", [])
+    return {o["id"] for o in ops if o.get("estado") == "abierta"}
+
+
+def _sincronizar(al, ahora):
+    """Vigilancia automática:
+    - ideas vivas del economista → alertas de objetivo e invalidación (las condicionadas: primero la de activación;
+      al activarse, las de sus niveles). Se cancelan solas cuando la idea termina o salta la otra.
+    - alertas vinculadas a una posición de Tony → se cancelan solas cuando la posición se cierra."""
+    hoy = HOY.isoformat()
+    abiertas = posiciones_abiertas() if os.path.exists(OPERACIONES) else None
+    por_idea = {}
+    for a in al:
+        if a.get("idea"):
+            por_idea.setdefault(a["idea"], []).append(a)
+        if a["estado"] == "activa" and a.get("posicion") and abiertas is not None and a["posicion"] not in abiertas:
+            a.update(estado="cancelada", cancelada_ts=ahora, motivo="la posición se ha cerrado")
+    for i in cargar_ideas():
+        mias = por_idea.get(i["id"], [])
+        terminada = i["hasta"] < hoy or i["id"] in finales()
+        if terminada or any(a.get("papel") in ("objetivo", "invalidacion") and a["estado"] == "cumplida" for a in mias):
+            for a in mias:
+                if a["estado"] == "activa":
+                    a.update(estado="cancelada", cancelada_ts=ahora, motivo="la idea ha terminado")
+            continue
+        alc = i["direccion"] == "alcista"
+        base = {"simbolo": i["simbolo"], "perfil": "mauricio", "idea": i["id"],
+                "nota": f"idea {i['id']} ({i['direccion']} {i['prob']:g}%, hasta {i['hasta']}): {i.get('resumen', '')[:150]}"}
+        quiero = []
+        c = i.get("condicion")
+        activada = not c or any(a.get("papel") == "activacion" and a["estado"] == "cumplida" for a in mias)
+        if c and c.get("tipo") == "compuesta" and not activada and hoy <= c["activa_hasta"]:
+            quiero.append(dict(base, papel="activacion", dato="condicion", marco="1d", cond="sobre", nivel=c["nivel"],
+                               texto=texto_condicion(i)))
+        elif c and not activada and hoy <= c["activa_hasta"]:
+            quiero.append(dict(base, papel="activacion", dato="cierre", marco="1d",
+                               cond="sobre" if c["tipo"] == "cierre-sobre" else "bajo", nivel=c["nivel"]))
+        if activada:
+            quiero += [dict(base, papel="objetivo", dato="precio", cond="sobre" if alc else "bajo", nivel=i["objetivo"]),
+                       dict(base, papel="invalidacion", dato="precio", cond="bajo" if alc else "sobre", nivel=i["invalidacion"])]
+        for q in quiero:
+            if not any(a.get("papel") == q["papel"] for a in mias):
+                try:
+                    nueva = alerta_crear(q, comprobar=False, silencioso=True)
+                    if q["papel"] == "activacion":  # el cierre cuenta desde el registro de la idea, no desde ahora
+                        nueva["creada_ts"] = registro_utc(i).timestamp()
+                    al.append(nueva)
+                except SinDatos:
+                    pass
+
+
+def alerta_revisar(hora_madrid=None):
+    """La ejecuta el vigilante cada 5 minutos. Europa/índices (pocas consultas al día): como mucho cada 3 horas."""
+    ahora = dt.datetime.now(dt.timezone.utc).timestamp()
+    madrugada = (dt.datetime.now(MADRID).hour if hora_madrid is None else hora_madrid) < 8
+    with _Cerrojo():
+        al = _leer_alertas()
+        try:
+            _sincronizar(al, ahora)
+        except Exception as e:  # noqa: BLE001  (la vigilancia manual sigue aunque falle la automática)
+            print(f"aviso: sincronización automática fallida: {e}", file=sys.stderr)
+        for a in al:
+            if a["estado"] != "activa":
+                continue
+            if resolver(a["simbolo"])[0] is velas_eodhd and ahora - a.get("revisada_ts", 0) < 3 * 3600:
+                continue
+            try:
+                ok, v, det = valor_alerta(a)
+                a.pop("error", None)
+            except Exception as e:  # noqa: BLE001
+                a["error"] = str(e)[:150]
+                continue
+            finally:
+                a["revisada_ts"] = ahora
+            if ok:
+                a.update(estado="cumplida", disparada_ts=ahora, valor=v, detalle=det, retenida=madrugada and not a["urgente"])
+        for a in al:  # avisos pendientes (recién cumplidos, retenidos por la noche o con envío fallido)
+            if a["estado"] == "cumplida" and not a.get("enviada_ts") and (a["urgente"] or not madrugada):
+                if _enviar_alerta(a):
+                    a["enviada_ts"] = ahora
+                else:
+                    a["fallos_envio"] = a.get("fallos_envio", 0) + 1
+        _guardar_alertas(al)
+
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] in ("-h", "--help", "ayuda"):
+        print(__doc__); return 0
+    cmd, js = argv[1], "--json" in argv
+    args = [a for a in argv[2:] if a != "--json"]
+    try:
+        if cmd == "ficha" and "--marco" in args and args[args.index("--marco") + 1] != "1d":
+            i = args.index("--marco"); marco = args[i + 1]; sims = args[:i] + args[i + 2:]
+            err = 0
+            for s in sims:
+                try:
+                    print(ficha_marco(s, marco) + "\n")
+                except SinDatos as e:
+                    err = 1
+                    print(f"== {s}: ERROR, sin datos ({e}). NO inventes precios ni niveles.\n")
+            return err
+        if cmd == "ficha" and "--marco" in args:
+            i = args.index("--marco"); args = args[:i] + args[i + 2:]
+        if cmd == "tecnico":
+            marcos = None
+            if "--marcos" in args:
+                i = args.index("--marcos"); marcos = [m.strip() for m in args[i + 1].split(",") if m.strip()]; args = args[:i] + args[i + 2:]
+                if any(m not in MARCOS for m in marcos):
+                    raise SinDatos("marcos: lista de 1h,4h,1d,1w separada por comas")
+            err, out = 0, []
+            for s in args:
+                try:
+                    T = tecnico(s, marcos)
+                    out.append(foto_tecnico(T)) if js else print(texto_tecnico(T) + "\n")
+                except SinDatos as e:
+                    err = 1
+                    print(f"== {s}: ERROR, sin datos ({e}). NO inventes indicadores ni niveles.\n")
+            if js:
+                print(json.dumps(out, ensure_ascii=False, indent=1))
+            return err
+        if cmd == "velas":
+            marco = args[args.index("--marco") + 1] if "--marco" in args else "1d"
+            nv = int(args[args.index("--n") + 1]) if "--n" in args else 20
+            print(ficha_marco(args[0], marco, max(1, min(nv, 60)))); return 0
+        if cmd == "alerta":
+            sub = args[0] if args else ""
+            if sub == "crear":
+                a, k = {}, None
+                for x in args[1:]:
+                    if x.startswith("--"):
+                        k = x[2:]; a[k] = ""
+                    elif k:
+                        a[k] = (a[k] + " " + x).strip()
+                alerta_crear(a); return 0
+            if sub == "lista":
+                alerta_lista(args[args.index("--perfil") + 1] if "--perfil" in args else None); return 0
+            if sub == "cancelar" and len(args) > 1:
+                alerta_cancelar(args[1]); return 0
+            if sub == "revisar":
+                alerta_revisar(); return 0
+            raise SinDatos("alerta crear|lista|cancelar ID|revisar")
+        if cmd == "ficha":
+            err, out = 0, []
+            for s in args:
+                try:
+                    F = ficha(s)
+                    out.append(F) if js else print(texto(F) + "\n")
+                except SinDatos as e:
+                    err = 1
+                    print(f"== {s}: ERROR, sin datos ({e}). NO inventes precios ni niveles para este valor.\n")
+            if js:
+                print(json.dumps(out, ensure_ascii=False, indent=1))
+            return err
+        if cmd == "macro":
+            import contextlib, io
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                macro()
+            txt = buf.getvalue()
+            print(txt, end="")
+            ruta = os.path.join(DATOS, "macro", f"{HOY.isoformat()}.txt")
+            if not os.path.exists(ruta) and "ERROR" not in txt:
+                os.makedirs(os.path.dirname(ruta), exist_ok=True)
+                with open(ruta, "w") as fh:
+                    fh.write(f"Panel macro tal como lo vio el economista el {HOY.isoformat()} a las {dt.datetime.now():%H:%M}\n\n" + txt)
+            return 0
+        if cmd == "descartar":
+            a, k = {}, None
+            for x in args:
+                if x.startswith("--"):
+                    k = x[2:]; a[k] = ""
+                elif k:
+                    a[k] = (a[k] + " " + x).strip()
+            descartar(a); return 0
+        if cmd == "resultados":
+            resultados(args); return 0
+        if cmd == "parecidas":
+            parecidas(args[0]); return 0
+        if cmd == "buscar":
+            r = finnhub(f"search?q={urllib.parse.quote(' '.join(args))}").get("result", [])
+            for x in r[:10]:
+                print(f"{x.get('symbol'):<14} {x.get('type',''):<16} {x.get('description','')}")
+            print("(Europa: usa el formato SIMBOLO.MC / .DE / .PA / .AS / .MI / .L / .SW)")
+            return 0
+        if cmd == "precio-en":
+            fn, arg, _ = resolver(args[0])
+            f, _ = fn(arg)
+            prev = [x for x in f if x["fecha"] <= args[1]]
+            if not prev:
+                print("sin datos para esa fecha (el histórico gratuito de Europa es de 1 año)"); return 1
+            print(f"{args[0].upper()} cierre {prev[-1]['fecha']}: {prev[-1]['c']:.4f}")
+            return 0
+        if cmd == "explorador":  # lista del día del programa explorador (Hermes cron 7:10 L-V), ya calculada
+            ruta = os.path.join(DATOS, "explorador", f"{HOY.isoformat()}.txt")
+            if not os.path.exists(ruta):
+                print("Hoy no hay lista del explorador (no se ha generado o falló). Sigue con tu método normal."); return 0
+            print(open(ruta).read()); return 0
+        if cmd == "seguimiento":
+            seguimiento(); return 0
+        if cmd == "marcador":
+            marcador(int(args[0]) if args else 7); return 0
+        if cmd == "registrar":
+            a, k = {}, None
+            for x in args:
+                if x.startswith("--"):
+                    k = x[2:].replace("-", "_"); a[k] = ""
+                elif k:
+                    a[k] = (a[k] + " " + x).strip()
+            registrar(a); return 0
+        if cmd == "uso":
+            u = get(f"https://eodhd.com/api/user?api_token={K.get('EODHD_API_KEY','')}")
+            print(f"EODHD hoy: {u.get('apiRequests')} de {u.get('dailyRateLimit')} consultas diarias · reserva extra restante: {u.get('extraLimit')}")
+            return 0
+    except SinDatos as e:
+        print(f"ERROR: {e}"); return 1
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

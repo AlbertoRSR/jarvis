@@ -1,0 +1,7 @@
+name: recuerdos
+version: "1.0"
+description: "Memoria automática: antes de cada respuesta (voz y Telegram) busca por significado y por palabras en todo lo hablado con Tony y le pone delante a Jarvis lo que viene al caso. El índice es local (servicio jarvis-recuerdos, 127.0.0.1:8656)."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux

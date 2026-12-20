@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04070c">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Jarvis · Misión</title>
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* La misión de Jarvis en directo (19/12/2026). Misma estética que el HUD del móvil. */
+:root {
+  --void: #04070c; --panel: rgba(5, 12, 19, .9); --line: #15394a; --line2: rgba(95,227,255,.22); --ion: #5fe3ff; --ion-dim: #2a7f95;
+  --amber: #ffb547; --red: #ff6b6b; --text: #d4eef6; --muted: #6f8f9c; --ok: #7fd1a8;
+  --f-display: "Oxanium", system-ui, sans-serif; --f-data: "IBM Plex Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--void); color: var(--text); font-family: var(--f-data); font-size: 14px; }
+body { display: flex; flex-direction: column; height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+button, textarea { font: inherit; color: inherit; }
+
+header { flex: none; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, rgba(8,18,28,.96), rgba(3,8,14,.96)); }
+.fila { display: flex; align-items: center; gap: 10px; }
+h1 { margin: 0; font-family: var(--f-display); font-weight: 600; font-size: 13px; letter-spacing: .22em; color: var(--ion); }
+.estado { margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.punto { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.punto.viva { background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: late 1.6s ease-in-out infinite; }
+.punto.fin { background: var(--ion-dim); }
+@keyframes late { 50% { opacity: .35; } }
+#objetivo { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#objetivo.todo { -webkit-line-clamp: unset; }
+
+nav { flex: none; display: flex; border-bottom: 1px solid var(--line); background: rgba(4,9,15,.95); }
+nav button { flex: 1; padding: 11px 4px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
+  font-family: var(--f-display); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+nav button[aria-selected="true"] { color: var(--ion); border-bottom-color: var(--ion); }
+nav button:focus-visible, .pie button:focus-visible, textarea:focus-visible { outline: 2px solid var(--ion); outline-offset: -2px; }
+
+main { flex: 1; min-height: 0; position: relative; }
+.vista { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px 18px; display: none; }
+.vista.activa { display: block; }
+.vacio { margin: 30px 10px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+/* ---- el directo: una conversación ---- */
+.paso { margin: 0 0 9px; max-width: 94%; }
+.paso .h { display: block; margin: 0 0 3px 2px; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.paso .t { display: block; padding: 9px 11px; border: 1px solid var(--line); background: var(--panel); border-radius: 3px 12px 12px 12px;
+  white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.paso.dice .t { border-color: var(--line2); color: #eafaff; }
+.paso.piensa .t { border-style: dashed; color: #a9c9d4; font-style: italic; }
+.paso.hace { max-width: 100%; }
+.paso.hace .t { padding: 6px 10px; border: 0; border-left: 2px solid var(--ion-dim); border-radius: 0; background: rgba(95,227,255,.04); color: #9fbfca; font-size: 12.5px; }
+.paso.nota { margin-left: auto; }
+.paso.nota .h { text-align: right; margin-right: 2px; }
+.paso.nota .t { border-color: rgba(255,181,71,.45); background: rgba(255,181,71,.08); color: #ffe2b0; border-radius: 12px 3px 12px 12px; }
+#abajo { position: absolute; right: 12px; bottom: 12px; padding: 8px 12px; border: 1px solid var(--ion); background: rgba(4,9,15,.95); color: var(--ion);
+  border-radius: 999px; font-size: 12px; display: none; }
+
+/* ---- diario / aprendido / pantalla ---- */
+.doc { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 13px; }
+#captura { display: block; width: 100%; height: auto; border: 1px solid var(--line); background: #000; }
+.pie-captura { margin: 8px 2px 0; font-size: 12px; color: var(--muted); }
+#resultado { margin: 0 0 12px; padding: 10px 12px; border: 1px solid rgba(127,209,168,.5); background: rgba(127,209,168,.08); color: #d6f5e6; line-height: 1.5; display: none; }
+
+.pie { flex: none; display: flex; gap: 8px; align-items: flex-end; padding: 9px 10px; border-top: 1px solid var(--line); background: rgba(4,9,15,.97); }
+.pie textarea { flex: 1; min-height: 42px; max-height: 110px; resize: none; padding: 10px 11px; background: rgba(5,12,19,.9); border: 1px solid var(--line); border-radius: 10px; font-size: 16px; }
+.pie textarea::placeholder { color: var(--muted); }
+.pie button { height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ion); background: rgba(95,227,255,.1); color: var(--ion);
+  font-family: var(--f-display); letter-spacing: .08em; font-size: 12.5px; }
+.pie button:disabled { opacity: .4; }
+.pie #parar { border-color: var(--red); background: rgba(255,107,107,.1); color: var(--red); }
+@media (prefers-reduced-motion: reduce) { .punto.viva { animation: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="fila">
+    <h1>JARVIS · MISIÓN</h1>
+    <div class="estado"><span class="punto" id="punto"></span><span id="estado">Conectando…</span></div>
+  </div>
+  <p id="objetivo" title="Toca para verlo entero"></p>
+</header>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-v="directo">Directo</button>
+  <button role="tab" aria-selected="false" data-v="pantalla">Pantalla</button>
+  <button role="tab" aria-selected="false" data-v="diario">Diario</button>
+  <button role="tab" aria-selected="false" data-v="aprendido">Aprendido</button>
+</nav>
+<main>
+  <section class="vista activa" id="v-directo" aria-live="polite"><p class="vacio" id="sin">Todavía no hay ninguna misión. Pídele a Jarvis un objetivo («aprende a…», «consigue que…») y aquí verás cómo lo trabaja.</p></section>
+  <section class="vista" id="v-pantalla"><img id="captura" alt="Última captura de la pantalla del PC"><p class="pie-captura" id="pieCaptura"></p></section>
+  <section class="vista" id="v-diario"><p id="resultado"></p><div class="doc" id="diario"></div></section>
+  <section class="vista" id="v-aprendido"><div class="doc" id="aprendido"></div></section>
+  <button id="abajo">Ir a lo último ↓</button>
+</main>
+<div class="pie">
+  <textarea id="nota" rows="1" placeholder="Dile algo a la misión…" aria-label="Nota para la misión"></textarea>
+  <button id="enviar">Enviar</button>
+  <button id="parar">Parar</button>
+</div>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const api = (path, opts = {}) => fetch('/api' + path, { cache: 'no-store', ...opts, headers: { 'X-Jarvis': '1', ...(opts.headers || {}) } })
+let mision = null, total = 0, capturaVista = null, vista = 'directo', notasVistas = ''
+
+function alFinal() { const v = $('v-directo'); return v.scrollHeight - v.scrollTop - v.clientHeight < 80 }
+function bajar() { const v = $('v-directo'); v.scrollTop = v.scrollHeight; $('abajo').style.display = 'none' }
+function burbuja(p) {
+  const d = document.createElement('div'); d.className = 'paso ' + p.tipo
+  const h = document.createElement('span'); h.className = 'h'
+  h.textContent = (p.h || '') + (p.tipo === 'piensa' ? ' · piensa' : p.tipo === 'nota' ? ' · tú' : '')
+  const t = document.createElement('span'); t.className = 't'; t.textContent = p.texto
+  d.append(h, t); return d
+}
+function pintarNotas(texto) {
+  if (texto === notasVistas) return
+  const nuevas = texto.slice(notasVistas.length).split('\n').filter(l => l.trim())
+  notasVistas = texto
+  for (const l of nuevas) {
+    const m = l.match(/^- \[(\d\d:\d\d:\d\d)\] (.*)$/)
+    $('v-directo').append(burbuja({ tipo: 'nota', h: m ? m[1] : '', texto: m ? m[2] : l }))
+  }
+}
+async function cargarCaptura(nombre) {
+  if (!nombre || nombre === capturaVista) return
+  try {
+    const r = await api('/mision/captura?n=' + encodeURIComponent(nombre)); if (!r.ok) return
+    const url = URL.createObjectURL(await r.blob()), img = $('captura'), viejo = img.src
+    img.src = url; capturaVista = nombre; if (viejo.startsWith('blob:')) URL.revokeObjectURL(viejo)
+  } catch { /* se reintenta en la siguiente vuelta */ }
+}
+async function vuelta() {
+  let e
+  try { const r = await api('/mision?desde=' + total); if (!r.ok) throw new Error(r.status); e = await r.json() }
+  catch { $('estado').textContent = 'Sin conexión'; $('punto').className = 'punto'; return }
+  if (!e.hay) { $('estado').textContent = 'Sin misiones'; return }
+  if (e.id !== mision) { // misión nueva: se empieza de cero
+    mision = e.id; total = 0; notasVistas = ''; $('v-directo').replaceChildren()
+    return vuelta()
+  }
+  $('sin')?.remove()
+  $('objetivo').textContent = e.objetivo
+  $('punto').className = 'punto ' + (e.en_marcha ? 'viva' : 'fin')
+  $('estado').textContent = e.en_marcha ? `En marcha · ${e.lleva_min} de ${e.minutos} min` : `Terminada · empezó a las ${e.empezo}`
+  $('enviar').disabled = $('parar').disabled = !e.en_marcha
+  const pegado = alFinal()
+  for (const p of e.pasos) $('v-directo').append(burbuja(p))
+  if (e.pasos.length) { total = e.total; if (pegado || vista !== 'directo') bajar(); else $('abajo').style.display = 'block' }
+  pintarNotas(e.notas || '')
+  $('diario').textContent = e.diario || 'Aún no ha apuntado nada.'
+  $('aprendido').textContent = e.aprendido || 'Aún no ha apuntado nada.'
+  const res = $('resultado'); res.style.display = e.resultado ? 'block' : 'none'; res.textContent = e.resultado ? 'Resultado: ' + e.resultado : ''
+  $('pieCaptura').textContent = e.captura ? `Lo último que ha mirado, hace ${e.captura_hace_s < 90 ? e.captura_hace_s + ' s' : Math.round(e.captura_hace_s / 60) + ' min'}.` : 'Todavía no ha mirado la pantalla.'
+  if (vista === 'pantalla' || !capturaVista) cargarCaptura(e.captura)
+}
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
+  vista = b.dataset.v
+  document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', String(x === b)))
+  document.querySelectorAll('.vista').forEach(x => x.classList.toggle('activa', x.id === 'v-' + vista))
+  $('abajo').style.display = 'none'
+  if (vista === 'directo') bajar(); else vuelta()
+}))
+$('abajo').addEventListener('click', bajar)
+$('v-directo').addEventListener('scroll', () => { if (alFinal()) $('abajo').style.display = 'none' })
+$('objetivo').addEventListener('click', () => $('objetivo').classList.toggle('todo'))
+async function enviar() {
+  const t = $('nota').value.trim(); if (!t) return
+  $('enviar').disabled = true
+  try {
+    const r = await api('/mision/nota', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto: t }) })
+    const j = await r.json()
+    if (j.ok) { $('nota').value = ''; await vuelta(); bajar() } else alert(j.error || 'No se ha podido enviar')
+  } catch { alert('Sin conexión') }
+  $('enviar').disabled = false
+}
+$('enviar').addEventListener('click', enviar)
+$('parar').addEventListener('click', async () => {
+  if (!confirm('¿Parar la misión ahora?')) return
+  try { await api('/mision/parar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }) } catch { alert('Sin conexión') }
+  vuelta()
+})
+vuelta(); setInterval(() => { if (!document.hidden) vuelta() }, 2500)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) vuelta() })
+</script>
+</body>
+</html>

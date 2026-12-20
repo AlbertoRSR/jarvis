@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Mapa de documentos · Jarvis</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' blob: data:; img-src 'self' blob: data:">
+<link rel="stylesheet" href="fonts/fonts.css">
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<style>
+:root { --void:#02050a; --panel:rgba(5,12,20,.88); --line:#14303d; --ion:#5fe3ff; --ion-dim:#2a7f95; --amber:#ffb547; --red:#ff6b6b; --text:#cfe9f2; --muted:#6f8f9c; --ok:#7fd1a8;
+  --f-display:"Oxanium","Segoe UI",system-ui,sans-serif; --f-data:"IBM Plex Mono","Cascadia Mono",Consolas,monospace; color-scheme:dark }
+* { box-sizing:border-box }
+html,body { margin:0; height:100%; background:var(--void); color:var(--text); font-family:var(--f-data); overflow:hidden }
+#scene { position:fixed; inset:0 }
+#labels { position:fixed; inset:0; pointer-events:none }
+.lbl { font:600 12px var(--f-display); letter-spacing:.08em; color:var(--text); text-shadow:0 0 6px #000, 0 0 12px #000; white-space:nowrap; transform:translateY(-6px); pointer-events:none; opacity:.85; transition:opacity .2s }
+.lbl.proj { font-size:17px; text-transform:uppercase; letter-spacing:.18em }
+.lbl small { display:block; font:400 10px var(--f-data); color:var(--muted); letter-spacing:.04em; text-align:center }
+.lbl.file { font:400 11px var(--f-data); opacity:.75 }
+.lbl.hide { opacity:0 }
+.lbl.hot { opacity:1; color:#fff }
+/* barra superior */
+#top { position:fixed; left:0; right:0; top:0; display:flex; gap:16px; align-items:center; padding:14px 18px; background:linear-gradient(#02050aee,#02050a00); pointer-events:none }
+#top > * { pointer-events:auto }
+#title { font:700 15px var(--f-display); letter-spacing:.28em; color:var(--ion); text-shadow:0 0 12px rgba(95,227,255,.6); white-space:nowrap }
+#crumbs { display:flex; flex-wrap:wrap; gap:4px; align-items:center; font-size:12px; min-width:0; flex:1 }
+#crumbs button { background:none; border:1px solid transparent; color:var(--muted); padding:4px 8px; border-radius:6px; cursor:pointer; font:12px var(--f-data) }
+#crumbs button:hover { border-color:var(--line); color:var(--text) }
+#crumbs button:last-child { color:var(--ion) }
+#crumbs span { color:var(--ion-dim) }
+#search { position:relative }
+#q { width:300px; background:rgba(4,14,22,.9); border:1px solid var(--line); color:var(--text); padding:9px 12px; border-radius:8px; font:13px var(--f-data); outline:none }
+#q:focus { border-color:var(--ion-dim); box-shadow:0 0 0 3px rgba(95,227,255,.12) }
+#results { position:absolute; right:0; top:42px; width:460px; max-height:60vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; display:none; backdrop-filter:blur(6px) }
+#results button { display:block; width:100%; text-align:left; background:none; border:0; border-bottom:1px solid #0d2029; color:var(--text); padding:8px 12px; cursor:pointer; font:12px var(--f-data) }
+#results button:hover, #results button.sel { background:rgba(95,227,255,.08) }
+#results small { display:block; color:var(--muted) }
+.x { background:none; border:1px solid var(--line); color:var(--muted); width:38px; height:38px; border-radius:8px; cursor:pointer; font-size:16px }
+.x:hover { color:var(--red); border-color:var(--red) }
+/* panel lateral */
+#panel { position:fixed; right:0; top:64px; bottom:0; width:min(560px,46vw); background:var(--panel); border-left:1px solid var(--line); transform:translateX(102%); transition:transform .35s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; backdrop-filter:blur(8px) }
+#panel.open { transform:none }
+#ph { padding:14px 16px 10px; border-bottom:1px solid var(--line) }
+#ph h2 { margin:0 0 4px; font:700 18px var(--f-display); letter-spacing:.06em; color:#fff; overflow-wrap:anywhere }
+#ph .meta { color:var(--muted); font-size:12px }
+#pbtn { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px }
+.b { background:rgba(95,227,255,.06); border:1px solid var(--ion-dim); color:var(--ion); padding:7px 12px; border-radius:7px; cursor:pointer; font:12px var(--f-data); letter-spacing:.04em }
+.b:hover { background:rgba(95,227,255,.16) }
+.b.save { border-color:var(--ok); color:var(--ok); background:rgba(127,209,168,.07) }
+.b[disabled] { opacity:.4; cursor:default }
+#pbody { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden }
+.kids { overflow:auto; padding:6px 8px }
+.kid { display:grid; grid-template-columns:18px minmax(0,1fr) auto; gap:8px; align-items:center; width:100%; text-align:left; background:none; border:0; color:var(--text); padding:6px 8px; border-radius:6px; cursor:pointer; font:12px var(--f-data) }
+.kid:hover { background:rgba(95,227,255,.07) }
+.kid i { width:9px; height:9px; border-radius:50%; display:inline-block }
+.kid .r { color:var(--muted); white-space:nowrap }
+.ed { flex:1; min-height:0; display:grid; grid-template-columns:auto minmax(0,1fr); overflow:auto; background:#020a10; font:13px/1.55 var(--f-data) }
+.ed pre { margin:0; padding:10px 8px; color:#2f5d6c; text-align:right; user-select:none; white-space:pre }
+.ed textarea { border:0; outline:0; resize:none; background:transparent; color:#d6f2fa; font:inherit; padding:10px; white-space:pre; overflow:hidden; tab-size:2 }
+.md { overflow:auto; padding:14px 18px; font:14px/1.6 system-ui,sans-serif; color:#d6e9ef }
+.md h1,.md h2,.md h3 { font-family:var(--f-display); color:#fff; margin:16px 0 8px }
+.md code { background:#08202a; padding:1px 5px; border-radius:4px; font-family:var(--f-data); font-size:12.5px }
+.md pre { background:#041019; padding:10px; border-radius:8px; overflow:auto }
+.md a { color:var(--ion) }
+.md table { border-collapse:collapse } .md td,.md th { border:1px solid var(--line); padding:4px 8px }
+.img { flex:1; display:flex; align-items:center; justify-content:center; padding:12px; overflow:auto } .img img { max-width:100%; max-height:100%; border-radius:8px }
+.note { padding:20px; color:var(--muted); line-height:1.6 }
+#state { padding:6px 16px; font-size:11px; color:var(--muted); border-top:1px solid var(--line); display:flex; justify-content:space-between; gap:12px }
+/* leyenda y avisos */
+#legend { position:fixed; left:18px; bottom:16px; display:flex; flex-wrap:wrap; gap:12px; font-size:11px; color:var(--muted); max-width:52vw }
+#legend i { display:inline-block; width:8px; height:8px; margin-right:5px; transform:rotate(45deg) }
+#hint { position:fixed; left:18px; bottom:40px; font-size:12px; color:var(--ion-dim) }
+#toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--ion-dim); color:var(--text); padding:10px 16px; border-radius:10px; font-size:13px; opacity:0; transition:opacity .3s; pointer-events:none; max-width:70vw; text-align:center }
+#toast.on { opacity:1 }
+#toast.jarvis { border-color:var(--ion); box-shadow:0 0 24px rgba(95,227,255,.25) }
+#loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font:600 14px var(--f-display); letter-spacing:.3em; color:var(--ion) }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="labels"></div>
+<div id="loading">CARGANDO MAPA…</div>
+<header id="top">
+  <div id="title">MAPA DE DOCUMENTOS</div>
+  <nav id="crumbs" aria-label="Dónde estás"></nav>
+  <div id="search"><input id="q" placeholder="Buscar archivo o carpeta…  (Ctrl+F)" autocomplete="off" aria-label="Buscar en el mapa"><div id="results" role="listbox"></div></div>
+  <button class="x" id="close" title="Cerrar (Esc)" aria-label="Cerrar">✕</button>
+</header>
+<aside id="panel" aria-label="Detalle">
+  <div id="ph"><h2 id="pt"></h2><div class="meta" id="pm"></div><div id="pbtn"></div></div>
+  <div id="pbody"></div>
+  <div id="state"><span id="st1"></span><span id="st2"></span></div>
+</aside>
+<div id="hint">Clic: entrar · Arrastrar: girar · Rueda: acercar · Retroceso: subir · Jarvis también te puede mover: «Jarvis, enséñame los archivos de MiProyecto»</div>
+<div id="legend"></div>
+<div id="toast" role="status"></div>
+<script type="module" src="mapa3d.js"></script>
+</body>
+</html>

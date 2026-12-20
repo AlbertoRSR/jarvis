@@ -1,0 +1,14 @@
+name: autoajuste
+version: "1.0"
+description: "Jarvis se configura a sí mismo: cuaderno de reglas que le da Tony (se le ponen delante en cada respuesta, sin límite de memoria), ajustes de sus propios programas (aviso del PC, grados de la gráfica…) y aviso obligatorio antes de usar el PC (lo hace el programa, no depende de que Jarvis se acuerde)."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - regla
+  - ajuste
+  - mis_herramientas
+  - programar
+  - mision
+  - decir_al_dueno

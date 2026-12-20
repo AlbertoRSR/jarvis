@@ -1,0 +1,10 @@
+name: hilo-comun
+version: "1.0"
+description: "Un solo asistente en todas sus vías (Telegram y voz): antes de cada respuesta le enseña lo dicho por las otras vías desde la última vez. Solo lectura de state.db."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - nueva_conversacion
+  - registro_acciones

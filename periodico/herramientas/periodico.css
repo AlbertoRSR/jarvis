@@ -1,0 +1,71 @@
+@page { size: A4; margin: 14mm 13mm 16mm 13mm;
+  @bottom-center { content: "El Diario de Tony · " counter(page) " / " counter(pages); font-family: "Oswald"; font-size: 8pt; color: #777; letter-spacing: .08em; } }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: "Source Serif 4", "DejaVu Serif", serif; font-size: 9.6pt; line-height: 1.38; color: #1b1b1b; margin: 0; hyphens: auto; }
+a { color: #1b1b1b; text-decoration: none; border-bottom: 0.5pt dotted #888; }
+
+/* Cabecera */
+.cabecera { text-align: center; border-bottom: 3pt double #111; margin-bottom: 4mm; }
+.cabecera h1 { font-family: "UnifrakturMaguntia", serif; font-weight: normal; font-size: 46pt; margin: 1mm 0 0; line-height: 1.05; letter-spacing: .01em; }
+.linea-sup, .linea-inf { display: flex; justify-content: space-between; font-family: "Oswald"; font-size: 7.8pt; text-transform: uppercase; letter-spacing: .12em; color: #444; }
+.linea-sup { border-bottom: .6pt solid #111; padding-bottom: 1mm; }
+.linea-inf { border-top: .6pt solid #111; padding: 1.2mm 0; margin-top: 1.5mm; }
+
+/* Índice */
+.indice { border: .6pt solid #111; padding: 2mm 3mm; margin-bottom: 5mm; break-inside: avoid; }
+.indice h4 { font-family: "Oswald"; text-transform: uppercase; letter-spacing: .12em; font-size: 8pt; margin: 0 0 1mm; }
+.indice ul { columns: 3; column-gap: 6mm; list-style: none; padding: 0; margin: 0; font-size: 8.6pt; }
+.indice li { display: flex; justify-content: space-between; border-bottom: .3pt dotted #aaa; }
+.leyenda { font-size: 7.6pt; color: #444; margin: 1.5mm 0 0; line-height: 1.7; }
+
+/* Secciones */
+section { margin-bottom: 5mm; }
+h2.sec { font-family: "Oswald"; font-weight: 600; text-transform: uppercase; letter-spacing: .16em; font-size: 12pt;
+  border-top: 2.2pt solid #111; border-bottom: .6pt solid #111; padding: .8mm 0; margin: 3mm 0 3mm; break-after: avoid; }
+section.seccion, section.otras { break-before: auto; }
+.intro { font-style: italic; color: #333; }
+.cols { column-count: 2; column-gap: 7mm; column-rule: .4pt solid #bbb; }
+
+article { margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: .4pt solid #ccc; }
+article h3 { font-family: "Playfair Display", serif; font-weight: 700; font-size: 14.5pt; line-height: 1.12; margin: .8mm 0 2mm; break-after: avoid; break-inside: avoid; }
+article p { margin: 0 0 1.8mm; text-align: justify; }
+article ul, article ol { margin: 0 0 2mm; padding-left: 4.5mm; }
+article h4 { font-family: "Oswald"; font-weight: 500; font-size: 9pt; text-transform: uppercase; letter-spacing: .06em; margin: 2mm 0 1mm; }
+article table { border-collapse: collapse; width: 100%; font-size: 8.2pt; margin: 1mm 0 2mm; }
+article th, article td { border-bottom: .4pt solid #bbb; padding: .6mm 1mm; text-align: left; }
+article th { font-family: "Oswald"; font-weight: 500; }
+article blockquote { margin: 1.5mm 0 2mm; padding: 0 0 0 3mm; border-left: 2pt solid #111; font-style: italic; }
+
+/* Primera de portada: a todo lo ancho, fuera de las columnas */
+section.portada article.destacado { border-bottom: 1.2pt solid #111; margin-bottom: 5mm; }
+section.portada article.destacado h3 { font-size: 26pt; text-align: center; margin: 1mm 0 3mm; }
+section.portada article.destacado figure img { max-height: 92mm; }
+section.portada article.destacado .cuerpo2 { column-count: 2; column-gap: 7mm; column-rule: .4pt solid #bbb; }
+.meta { break-after: avoid; display: flex; gap: 1.5mm; align-items: center; flex-wrap: wrap; }
+.num { font-family: "Oswald"; font-size: 7.6pt; color: #fff; background: #111; padding: .2mm 1.4mm; letter-spacing: .05em; }
+.tag { font-family: "Oswald"; font-size: 7.2pt; text-transform: uppercase; letter-spacing: .06em; padding: .1mm 1.3mm; border: .6pt solid; white-space: nowrap; }
+.sigue { color: #6a3d9a; border-color: #6a3d9a; }
+.est-anunciado { color: #b45309; border-color: #b45309; }
+.est-preprint { color: #a16207; border-color: #a16207; }
+.est-rumor { color: #9f1239; border-color: #9f1239; }
+.est-verificado { color: #15803d; border-color: #15803d; }
+.est-revisado { color: #fff; background: #15803d; border-color: #15803d; }
+.est-oficial { color: #1d4ed8; border-color: #1d4ed8; }
+
+figure { margin: 1.5mm 0 2.5mm; break-inside: avoid; }
+img { max-width: 100%; }
+figure img { width: 100%; max-height: 70mm; object-fit: cover; display: block; filter: saturate(.92); }
+figcaption { font-size: 7.6pt; color: #444; line-height: 1.3; margin-top: .8mm; font-style: italic; }
+figcaption .cred { font-style: normal; font-family: "Oswald"; text-transform: uppercase; font-size: 6.6pt; letter-spacing: .06em; color: #777; }
+.fuentes { font-family: "Oswald"; font-size: 7.4pt; letter-spacing: .03em; color: #555; text-align: left !important; margin-top: 1.5mm !important; }
+.fuentes a { color: #1d4ed8; border: 0; }
+
+/* Otras noticias */
+.otras-lista { columns: 2; column-gap: 7mm; font-size: 8.8pt; padding-left: 7mm; margin: 0; }
+.otras-lista li { margin-bottom: 1.4mm; break-inside: avoid; }
+.otras-lista li::marker { font-family: "Oswald"; font-weight: 600; }
+.otras-lista .medio { font-family: "Oswald"; font-size: 7.2pt; color: #666; text-transform: uppercase; letter-spacing: .04em; }
+
+.pie { border-top: 3pt double #111; margin-top: 6mm; padding-top: 1.5mm; text-align: center; font-family: "Oswald"; font-size: 7.6pt; color: #555; letter-spacing: .08em; text-transform: uppercase; }
+.borrador { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-family: "Oswald"; font-size: 90pt; color: rgba(200,0,0,.12); transform: rotate(-25deg); z-index: 9; }

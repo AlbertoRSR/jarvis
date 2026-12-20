@@ -1,0 +1,10 @@
+#!/bin/sh
+# Saca el texto de un PDF (pypdf 7.1.0 en ~/.local/lib/pdftexto, sin instalar nada en el sistema).
+# Uso: pdftexto archivo.pdf [salida.txt]   (sin salida → pantalla). Marca cada página con «=== PÁGINA n ===».
+exec env PYTHONPATH="$HOME/.local/lib/pdftexto" python3 -I -c '
+import sys, os
+sys.path.insert(0, os.path.expanduser("~/.local/lib/pdftexto"))
+import logging; logging.getLogger("pypdf").setLevel(logging.ERROR)
+from pypdf import PdfReader
+r = PdfReader(sys.argv[1]); t = "\n".join("=== PÁGINA %d ===\n%s" % (i + 1, p.extract_text() or "") for i, p in enumerate(r.pages))
+(open(sys.argv[2], "w").write(t) if len(sys.argv) > 2 else print(t))' "$@"

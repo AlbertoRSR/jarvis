@@ -1,0 +1,15 @@
+[Unit]
+Description=Recuerdos de Jarvis: índice local de todo lo hablado (127.0.0.1:8656)
+After=default.target
+
+[Service]
+Environment=PYTHONPATH=
+Environment=PYTHONHOME=
+ExecStart=/home/usuario/.local/share/oido/venv/bin/python /home/usuario/.local/share/recuerdos/recuerdos.py servidor
+Restart=on-failure
+RestartSec=10
+MemoryMax=600M
+Nice=5
+
+[Install]
+WantedBy=default.target

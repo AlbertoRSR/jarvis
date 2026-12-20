@@ -1,0 +1,9 @@
+name: pendientes
+version: "1.0"
+description: "Encargos para el futuro: «cuando pase X, haz Y». Jarvis deja un vigilante (sin IA) que lo despierta cuando se cumple la condición."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - pendiente

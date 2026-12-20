@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Lo que piensa, dice y hace una misión de Jarvis, en claro. Uso: ver-mision [id] [n_líneas]  (sin id: la última)."""
+import glob, json, os, sys
+M = os.path.expanduser("~/.hermes/propio/misiones")
+ids = sorted(d for d in os.listdir(M) if os.path.isdir(os.path.join(M, d)))
+mid = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ids else (ids[-1] if ids else None)
+n = int(sys.argv[-1]) if len(sys.argv) > 1 and sys.argv[-1].isdigit() and len(sys.argv[-1]) < 5 else 40
+if not mid:
+    print("No hay misiones."); sys.exit(0)
+out = []
+for f in sorted(glob.glob(os.path.expanduser(f"~/.claude/projects/*misiones-{mid}/*.jsonl")), key=os.path.getmtime):
+    for l in open(f, errors="replace"):
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        if d.get("type") != "assistant":
+            continue
+        h = (d.get("timestamp") or "")[11:19]
+        for b in (d.get("message") or {}).get("content") or []:
+            if b.get("type") == "text" and b.get("text", "").strip():
+                out.append(f"[{h}] DICE: {b['text'].strip()[:600]}")
+            elif b.get("type") == "thinking" and (b.get("thinking") or "").strip():
+                out.append(f"[{h}] PIENSA: {b['thinking'].strip()[:600]}")
+            elif b.get("type") == "tool_use":
+                out.append(f"[{h}]   → {b['name'].replace('mcp__windows__', 'manos:')} {json.dumps(b['input'], ensure_ascii=False)[:200]}")
+print(f"Misión {mid} · {len(out)} pasos (hora UTC)\n" + "\n".join(out[-n:]))

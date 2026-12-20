@@ -1,0 +1,27 @@
+#!/bin/bash
+# Guarda los límites de uso de TODA la cuenta en ~/.hermes/propio/limite/limites.json (19/12/2026).
+# Lo llaman las líneas de estado de los chats (tus chats de Claude Code) con el JSON de Claude Code por stdin.
+# Solo SUSTITUYE los datos que llegan; un dato vacío NUNCA borra el anterior (el 18/12, un dato vacío
+# hizo creer que no había límite y se agotó el límite de 5 h).
+L="$HOME/.hermes/propio/limite/limites.json"
+IN=$(cat)
+NUEVO=$(jq -c '{h5_pct: .rate_limits.five_hour.used_percentage, h5_reinicia: .rate_limits.five_hour.resets_at,
+               sem_pct: .rate_limits.seven_day.used_percentage, sem_reinicia: .rate_limits.seven_day.resets_at}
+               | with_entries(select(.value != null))' <<<"$IN" 2>/dev/null) || exit 0
+[ -n "$NUEVO" ] && [ "$NUEVO" != "{}" ] || exit 0
+VIEJO=$(cat "$L" 2>/dev/null); jq -e . >/dev/null 2>&1 <<<"$VIEJO" || VIEJO='{}'
+# 19/12: un chat parado sigue enseñando en su línea de estado el ÚLTIMO dato que vio (horas atrás) y lo volvía a guardar
+# encima del bueno (29 % → 15 %). Dentro del mismo periodo (misma hora de renovación) el uso solo puede SUBIR: se queda el mayor.
+# Un periodo más nuevo (renovación posterior) sustituye al anterior; uno más viejo se ignora.
+jq -n --argjson o "$VIEJO" --argjson n "$NUEVO" --arg v "$(date -Iseconds)" '
+  def une($pct; $rei):
+    if ($n[$rei] == null) then {}
+    elif ($o[$rei] == null) or (($n[$rei]|floor) > ($o[$rei]|floor)) then {($pct): $n[$pct], ($rei): $n[$rei]}
+    elif (($n[$rei]|floor) < ($o[$rei]|floor)) then {}
+    else {($pct): ([($o[$pct] // 0), ($n[$pct] // 0)] | max), ($rei): $o[$rei]} end;
+  $o + une("h5_pct"; "h5_reinicia") + une("sem_pct"; "sem_reinicia")
+  + (if ($n.h5_reinicia == null and $n.h5_pct != null) then {h5_pct: ([($o.h5_pct // 0), $n.h5_pct] | max)} else {} end)
+  + (if ($n.sem_reinicia == null and $n.sem_pct != null) then {sem_pct: ([($o.sem_pct // 0), $n.sem_pct] | max)} else {} end)
+  + {visto: $v}' > "$L.tmp.$$" 2>/dev/null && mv "$L.tmp.$$" "$L"
+rm -f "$L.tmp.$$"
+exit 0

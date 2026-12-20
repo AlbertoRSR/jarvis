@@ -1,0 +1,7 @@
+{
+  "title": "Jarvis",
+  "description": "Núcleo de partículas de Jarvis. Reacciona a Jarvis (escucha, piensa, habla) y, si quieres, a la música.",
+  "file": "index.html",
+  "type": "web",
+  "general": { "properties": { "musica": { "order": 1, "text": "Reaccionar a la música", "type": "bool", "value": true } } }
+}

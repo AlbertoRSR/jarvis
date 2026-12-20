@@ -1,0 +1,9 @@
+name: rutinas
+version: "1.0"
+description: "Rutinas que crea Tony hablando («si te digo X haz esto», «a las 8 abre esto»): las guarda y las ejecuta un programa sin IA, por su frase (al momento) o a su hora (cron cada minuto)."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - rutinas

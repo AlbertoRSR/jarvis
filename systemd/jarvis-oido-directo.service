@@ -1,0 +1,16 @@
+[Unit]
+Description=Oído de Jarvis: juez EN DIRECTO en modo sombra (frase a frase desde el PC; apunta, no actúa)
+After=jarvis-oido-whisper.service
+Wants=jarvis-oido-whisper.service
+
+[Service]
+WorkingDirectory=%h/.local/share/oido/programa
+Environment=HF_HOME=%h/.local/share/oido/hf
+Environment=HF_HUB_OFFLINE=1
+ExecStart=%h/.local/share/oido/venv/bin/python directo.py
+Nice=5
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

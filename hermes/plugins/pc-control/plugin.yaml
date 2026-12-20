@@ -1,0 +1,9 @@
+name: pc-control
+version: "1.0"
+description: "Nivel 1 del PC: Jarvis da órdenes directas al Windows de Tony a través de la app Jarvis HUD (abrir apps, webs y carpetas, teclear, atajos, volumen, música, ventanas, cerrar apps con permiso, bloquear). Acciones cerradas; no ve la pantalla."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - pc

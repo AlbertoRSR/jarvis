@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Oficina de Jarvis</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' blob: data:; img-src 'self' blob: data:">
+<link rel="stylesheet" href="fonts/fonts.css">
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<style>
+/* Prototipo a pantalla completa: la oficina 3D de fondo y paneles superpuestos (un solo tema oscuro). */
+:root { color-scheme: dark; --void: #04070c; --panel: rgba(6, 12, 19, .82); --line: #14303d; --ion: #5fe3ff; --ion-dim: #2a7f95;
+  --amber: #ffb547; --text: #cfe9f2; --muted: #6f8f9c; --f-display: "Oxanium", "Segoe UI", sans-serif; --f-data: "IBM Plex Mono", Consolas, monospace; }
+html, body { margin: 0; height: 100%; background: var(--void); color: var(--text); font-family: var(--f-data); overflow: hidden; }
+#world { position: fixed; inset: 0; }
+.hud { position: fixed; z-index: 2; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.title { top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); display: grid; gap: 2px; }
+.title h1 { margin: 0; font-family: var(--f-display); font-size: 22px; letter-spacing: .2em; text-shadow: 0 2px 12px #000; }
+.title h1 span { color: var(--ion); }
+.title .sub { font-size: 12px; color: var(--muted); text-shadow: 0 1px 6px #000; }
+.side { top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: min(330px, calc(100vw - 32px)); display: grid; gap: 8px;
+  max-height: calc(100vh - 90px); overflow-y: auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; backdrop-filter: blur(6px); }
+.agent { display: grid; gap: 6px; }
+.agent .top { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.agent .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.agent b { font-family: var(--f-display); font-weight: 600; letter-spacing: .05em; }
+.agent .st { margin-left: auto; font-size: 11px; color: var(--muted); }
+.agent .st.working { color: var(--ion); } .agent .st.blocked { color: var(--amber); } .agent .st.meeting { color: #c9a2ff; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.seg button { font: inherit; font-size: 10px; letter-spacing: .04em; text-transform: uppercase; background: transparent; color: var(--muted); border: 0; border-right: 1px solid var(--line); padding: 6px 2px; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ion); color: var(--void); }
+.seg button[data-s="blocked"][aria-pressed="true"] { background: var(--amber); }
+.seg button[data-s="meeting"][aria-pressed="true"] { background: #c9a2ff; }
+.bar { bottom: max(14px, env(safe-area-inset-bottom)); left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { font: inherit; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; cursor: pointer; }
+.btn[aria-pressed="true"] { color: var(--ion); border-color: var(--ion); }
+.btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--ion); outline-offset: 1px; }
+.help { font-size: 11px; color: var(--muted); text-shadow: 0 1px 6px #000; margin-left: auto; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; letter-spacing: .1em; z-index: 1; }
+
+.brain { bottom: 64px; left: max(16px, env(safe-area-inset-left)); width: min(360px, calc(100vw - 32px)); }
+.brain .card { display: grid; gap: 8px; }
+.brain h2 { margin: 0; font-family: var(--f-display); font-size: 13px; letter-spacing: .18em; color: #ffd06b; display: flex; justify-content: space-between; align-items: baseline; }
+.brain h2 small { font-family: var(--f-data); font-size: 10px; letter-spacing: .04em; color: var(--muted); font-weight: 400; }
+.brain .doing { font-family: var(--f-display); font-size: 16px; letter-spacing: .04em; }
+.brain .doing span { color: var(--muted); font-family: var(--f-data); font-size: 11px; display: block; letter-spacing: 0; }
+.brain .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.brain .grp { display: grid; gap: 3px; }
+.brain .grp b { font-size: 9px; letter-spacing: .16em; color: var(--ion-dim); font-weight: 500; text-transform: uppercase; }
+.meter { display: grid; grid-template-columns: 74px 1fr 38px; gap: 6px; align-items: center; font-size: 10.5px; color: var(--muted); }
+.meter i { display: block; height: 6px; background: #0e1a24; border-radius: 3px; overflow: hidden; }
+.meter i u { display: block; height: 100%; width: 0; background: var(--ion); transition: width .15s linear; }
+.meter.out i u { background: #ffd06b; }
+.meter em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
+.brain .foot { font-size: 10px; color: var(--muted); line-height: 1.5; }
+.brain .foot b { color: var(--text); font-weight: 500; }
+@media (max-width: 900px) { .brain { display: none; } }
+@media (max-width: 720px) { .side { top: auto; bottom: 64px; max-height: 40vh; } .help { display: none; } }
+
+.agent .task { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div id="loading">CARGANDO LA OFICINA…</div>
+<div id="world" aria-label="Oficina 3D del equipo de Jarvis"></div>
+<div class="hud title"><h1>OFICINA <span>JARVIS</span></h1><div class="sub" id="clock">—</div></div>
+<div class="hud side" id="side"></div>
+<div class="hud brain"><div class="card">
+  <h2>CEREBRO DE LA MOSCA <small id="bStatus">cargando…</small></h2>
+  <div class="doing" id="bDoing">—<span id="bWhere"></span></div>
+  <div class="cols">
+    <div class="grp" id="bIn"><b>Siente (entradas)</b></div>
+    <div class="grp" id="bOut"><b>Decide (neuronas de salida)</b></div>
+  </div>
+  <div class="foot" id="bFoot">—</div>
+</div></div>
+<div class="hud bar">
+  <button class="btn" id="home">Vista inicial</button>
+  <button class="btn" id="spin" aria-pressed="false">Giro automático</button>
+  <button class="btn" id="followFly" aria-pressed="false">Seguir a la mosca</button>
+  <button class="btn" id="panels" aria-pressed="true">Paneles</button>
+  <button class="btn" id="toLab" onclick="window.jarvis.openLab()">Laboratorio</button>
+  <button class="btn" id="close">Cerrar (Esc)</button>
+  <span class="help">Arrastra: girar · Rueda: zoom · Botón derecho: mover · Doble clic: acercarte a alguien</span>
+</div>
+<script>
+// Cerrar funciona SIEMPRE, aunque falle la carga de la oficina o de la mosca (va antes y fuera del resto).
+document.getElementById('close').onclick = () => window.jarvis.closeOffice()
+document.addEventListener('keydown', e => { if (e.key === 'Escape') window.jarvis.closeOffice() })
+</script>
+<script type="module" src="office-app.js"></script>
+</body>
+</html>

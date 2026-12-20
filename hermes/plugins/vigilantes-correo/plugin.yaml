@@ -1,0 +1,9 @@
+name: vigilantes-correo
+version: "1.0"
+description: "Vigilantes de correo (Gmail, MiProyecto, MiNegocio): avisar de correos nuevos o importantes, de uno concreto, cada X minutos. El programa ~/.hermes/scripts/vigilar_correo.py hace los pasos fijos; la IA solo juzga la importancia."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - vigilante_correo

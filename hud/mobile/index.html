@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04070c">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Jarvis</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* =====================================================================  JARVIS HUD 1.0 · MÓVIL
+   Misma estética que el HUD 1.0 del PC (marco con esquinas cortadas, rejilla, barrido, núcleo de partículas,
+   paneles con línea de luz, esquinas de visor, arranque «dibujado»), adaptada a pantalla vertical. */
+:root {
+  --void: #04070c; --panel: rgba(5, 12, 19, .88); --line: #15394a; --line2: rgba(95,227,255,.22); --ion: #5fe3ff; --ion-dim: #2a7f95;
+  --ion-glow: rgba(95,227,255,.45); --amber: #ffb547; --red: #ff6b6b; --text: #d4eef6; --muted: #6f8f9c; --ok: #7fd1a8;
+  --f-display: "Oxanium", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", ui-monospace, monospace;
+  --corte: 14px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--void); color: var(--text); font-family: var(--f-data); }
+body { min-height: 100dvh; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+button { font: inherit; }
+/* Ids que comparte con la versión de PC (hud.js); estas piezas no se usan en el móvil */
+#coreSmall, #labelSmall, #btnShrink { display: none; }
+
+/* ---------- marco ---------- */
+.shell { position: relative; max-width: 620px; min-height: calc(100dvh - 20px); margin: 0 auto; overflow: hidden;
+  background: linear-gradient(180deg, rgba(8,18,28,.94), rgba(3,8,14,.94)); border: 1px solid var(--line);
+  clip-path: polygon(var(--corte) 0, 100% 0, 100% calc(100% - var(--corte)), calc(100% - var(--corte)) 100%, 0 100%, 0 var(--corte));
+  box-shadow: 0 0 0 1px rgba(95,227,255,.05), 0 12px 40px rgba(0,0,0,.55); }
+.shell::before { /* rejilla de puntos tenue */
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background-image: radial-gradient(rgba(95,227,255,.10) 1px, transparent 1.4px); background-size: 22px 22px; }
+.shell::after { /* barrido de escaneo */
+  content: ""; position: absolute; left: 0; right: 0; height: 140px; top: -140px; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(95,227,255,.06), transparent); animation: barrido 7s linear infinite; }
+@keyframes barrido { to { top: 110%; } }
+
+.bar { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 44px; padding: 0 14px 0 20px;
+  border-bottom: 1px solid var(--line); background: rgba(2,8,14,.6); }
+.bar h1 { margin: 0; font-family: var(--f-display); font-size: 15px; letter-spacing: .28em; font-weight: 700; white-space: nowrap; text-shadow: 0 0 10px var(--ion-glow); }
+.bar h1 span { color: var(--ion); }
+.bar h1 small { font-size: 9px; letter-spacing: .18em; color: var(--ion-dim); margin-left: 6px; }
+.bar .meta { font-size: 10px; color: var(--muted); text-align: right; display: grid; gap: 1px; letter-spacing: .06em; min-width: 0; }
+.bar .meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .meta b { color: var(--text); font-weight: 500; }
+
+.main { position: relative; z-index: 1; display: grid; gap: 14px; padding: 14px 14px 18px; }
+
+/* ---------- núcleo ---------- */
+.hero { display: grid; justify-items: center; gap: 8px; padding-top: 6px; }
+.nucleo { position: relative; display: grid; place-items: center; }
+.nucleo .aro { position: absolute; inset: -8px; border-radius: 50%; border: 1px dashed rgba(95,227,255,.25); animation: gira 30s linear infinite; pointer-events: none; }
+.nucleo .aro.b { inset: 10px; border-style: solid; border-color: transparent rgba(95,227,255,.35) transparent rgba(95,227,255,.15); animation-duration: 9s; animation-direction: reverse; }
+.nucleo .aro.c { inset: -22px; border: 1px solid transparent; border-top-color: rgba(95,227,255,.4); border-bottom-color: rgba(95,227,255,.4); animation-duration: 18s; }
+@keyframes gira { to { transform: rotate(360deg); } }
+#coreBig { width: min(70vw, 320px); height: min(70vw, 320px); border-radius: 50%; touch-action: manipulation; cursor: pointer; }
+#labelBig { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--ion); min-height: 1.4em; text-align: center; text-shadow: 0 0 10px var(--ion-glow); margin-top: 14px; }
+.clock { font-family: var(--f-display); font-size: 40px; font-weight: 600; letter-spacing: .06em; font-variant-numeric: tabular-nums; line-height: 1; text-shadow: 0 0 14px var(--ion-glow); }
+.date { font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; }
+.warn { color: var(--amber) !important; } .err { color: var(--red) !important; } .dim { color: var(--muted) !important; }
+
+/* ---------- botones ---------- */
+.controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.btn { background: rgba(2,7,12,.55); color: var(--text); border: 1px solid var(--line); padding: 12px 6px; min-height: 46px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); transition: background .2s, border-color .2s, color .2s; }
+.btn:active { border-color: var(--ion-dim); background: rgba(95,227,255,.10); color: var(--ion); }
+.btn:focus-visible { outline: 2px solid var(--ion); outline-offset: 1px; }
+.btn.hang { border-color: rgba(255,107,107,.5); color: var(--red); }
+.btn[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+.btn.on { color: var(--ion); border-color: var(--ion-dim); text-shadow: 0 0 8px var(--ion-glow); }
+.tele { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.tele b { color: var(--text); font-weight: 500; }
+
+/* ---------- paneles ---------- */
+details.panel { position: relative; background: rgba(2,7,12,.62); border: 1px solid var(--line2);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+details.panel::before { content: ""; position: absolute; left: 0; top: 0; width: 34%; height: 2px; background: linear-gradient(90deg, var(--ion), transparent); box-shadow: 0 0 8px var(--ion); }
+details.panel summary { list-style: none; padding: 12px; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--ion); font-weight: 500;
+  display: flex; justify-content: space-between; gap: 6px; cursor: pointer; text-shadow: 0 0 8px var(--ion-glow); }
+details.panel summary::-webkit-details-marker { display: none; }
+details.panel summary::after { content: "▸"; color: var(--ion-dim); margin-left: 8px; transition: transform .2s; }
+details.panel[open] summary::after { transform: rotate(90deg); }
+details.panel summary .age { color: #3f6170; letter-spacing: .06em; text-transform: none; text-shadow: none; margin-left: auto; }
+.panel ul { list-style: none; margin: 0; padding: 0 12px 12px; display: grid; gap: 7px; }
+.panel li { display: grid; grid-template-columns: 58px 1fr; gap: 10px; font-size: 13px; line-height: 1.4; animation: entra .5s ease both; }
+.panel li .k { color: var(--muted); font-size: 11px; padding-top: 2px; font-variant-numeric: tabular-nums; }
+.panel li .v { min-width: 0; overflow-wrap: anywhere; }
+.panel li .sub { color: var(--muted); }
+.panel .empty { color: var(--muted); font-size: 12px; display: block; }
+.chip { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; padding: 0 5px; border-radius: 2px; border: 1px solid currentColor; margin-right: 4px; }
+.chip.running { color: var(--ion); } .chip.ready, .chip.todo, .chip.triage { color: var(--muted); } .chip.blocked, .chip.review { color: var(--amber); }
+
+/* ---------- registro ---------- */
+.loghead { margin: 4px 0 0; align-items: baseline; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--ion-dim); font-weight: 500; display: flex; justify-content: space-between; gap: 8px; }
+.loghead > span:first-child { white-space: nowrap; }
+#logHint { color: #3f6170; letter-spacing: .02em; text-transform: none; font-size: 9px; text-align: right; }
+#log { font-size: 12px; line-height: 1.55; height: 40dvh; overflow-y: auto; padding: 8px 10px; background: rgba(1,4,8,.75); border: 1px solid var(--line);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+#log div { display: grid; grid-template-columns: 58px 14px 1fr; gap: 6px; white-space: pre-wrap; overflow-wrap: anywhere; animation: entra .35s ease both; }
+#log .ts { color: #3f6170; font-variant-numeric: tabular-nums; } #log .ic { color: var(--muted); text-align: center; }
+#log .heard { color: var(--text); } #log .think { color: var(--amber); } #log .exec { color: var(--ion); }
+#log .ok { color: var(--ok); } #log .say { color: #e9f7fb; } #log .sys { color: var(--muted); } #log .err { color: var(--red); }
+@keyframes entra { from { opacity: 0; transform: translateX(-6px); } }
+
+/* ---------- esquinas de visor ---------- */
+.esquina { position: absolute; width: 34px; height: 34px; border: 2px solid var(--ion); opacity: .7; pointer-events: none; z-index: 3; filter: drop-shadow(0 0 6px var(--ion)); }
+.esquina.a { top: 52px; left: 8px; border-right: 0; border-bottom: 0; } .esquina.b { top: 52px; right: 8px; border-left: 0; border-bottom: 0; }
+.esquina.c { bottom: 8px; left: 8px; border-right: 0; border-top: 0; } .esquina.d { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
+
+/* ---------- arranque: las piezas «se dibujan» una tras otra ---------- */
+body.arranca .panel, body.arranca #log, body.arranca .tele, body.arranca .clock, body.arranca .controls, body.arranca .esquina { animation: dibuja .7s cubic-bezier(.2,.8,.2,1) both; }
+body.arranca .panel:nth-of-type(2) { animation-delay: .08s; } body.arranca .panel:nth-of-type(3) { animation-delay: .16s; }
+body.arranca #log { animation-delay: .22s; } body.arranca .nucleo { animation: aparece .9s ease both; }
+@keyframes dibuja { from { opacity: 0; clip-path: inset(0 100% 0 0); filter: brightness(2.2); } 60% { filter: brightness(1.6); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+@keyframes aparece { from { opacity: 0; transform: scale(.6) rotate(-40deg); } to { opacity: 1; transform: none; } }
+
+/* ---------- pantalla de activar ---------- */
+#unlock { position: fixed; inset: 0; background: rgba(4,7,12,.94); display: grid; place-items: center; z-index: 10; padding: 24px; text-align: center;
+  background-image: radial-gradient(rgba(95,227,255,.08) 1px, transparent 1.4px); background-size: 22px 22px; }
+#unlock button { font-family: var(--f-display); letter-spacing: .24em; font-size: 16px; color: var(--ion); background: rgba(2,7,12,.7); text-shadow: 0 0 10px var(--ion-glow);
+  border: 1px solid var(--ion-dim); padding: 18px 30px; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+#unlock p { color: var(--muted); font-size: 12px; max-width: 30ch; margin: 14px auto 0; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body class="expanded">
+  <div id="unlock"><div><button id="unlockBtn">ACTIVAR JARVIS</button><p>Un toque para permitir el sonido y el micrófono.</p></div></div>
+  <div class="shell">
+    <div class="bar">
+      <h1>JARVIS <span>HUD</span><small>1.0</small></h1>
+      <div class="meta"><span id="date" class="date">—</span><span><b id="tLink">—</b></span></div>
+    </div>
+
+    <div class="main">
+      <section class="hero">
+        <canvas id="coreSmall"></canvas><div id="labelSmall"></div>
+        <div class="nucleo"><canvas id="coreBig" role="button" aria-label="Tocar para hablar con Jarvis"></canvas><i class="aro"></i><i class="aro b"></i><i class="aro c"></i></div>
+        <div id="labelBig">Conectando…</div>
+        <div class="clock" id="clock">--:--</div>
+      </section>
+
+      <div class="controls">
+        <button class="btn" id="btnMute" aria-pressed="false">Silenciar micro</button>
+        <button class="btn hang" id="btnHang">Colgar</button>
+        <button class="btn on" id="btnEar" aria-pressed="false">Oído: sí</button>
+        <button class="btn" id="btnShrink"></button>
+      </div>
+      <div class="tele"><span>Sesión de voz: <b id="tSession">cerrada</b></span><span>Toca el núcleo para hablar</span></div>
+
+      <details class="panel" open><summary>Agenda <span class="age" id="ageAgenda"></span></summary><ul id="pAgenda"><li class="empty">Cargando…</li></ul></details>
+      <details class="panel"><summary>Correo importante <span class="age" id="ageMail"></span></summary><ul id="pMail"><li class="empty">Cargando…</li></ul></details>
+      <details class="panel"><summary>Equipo <span class="age" id="ageTeam"></span></summary><ul id="pTeam"><li class="empty">Cargando…</li></ul></details>
+
+      <div class="loghead"><span>Registro de Jarvis</span><span id="logHint">oye ▸ piensa ◆ ejecuta $ resultado ✓ responde ◂</span></div>
+      <div id="log" role="log" aria-label="Actividad de Jarvis"></div>
+    </div>
+    <i class="esquina a"></i><i class="esquina b"></i><i class="esquina c"></i><i class="esquina d"></i>
+  </div>
+
+  <script src="/jarvis-api.js"></script>
+  <script src="/vosk.js"></script>
+  <script src="/three/build/three.min.js"></script>
+  <script src="/core.js"></script>
+  <script src="/nucleo.js"></script>
+  <script src="/sounds.js"></script>
+  <script src="/live.js"></script>
+  <script src="/wake.js"></script>
+  <script src="/hud.js"></script>
+  <script src="/mobile.js"></script>
+</body>
+</html>

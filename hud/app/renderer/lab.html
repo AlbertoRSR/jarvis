@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Laboratorio de Jarvis</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' blob: data:; img-src 'self' blob: data:">
+<link rel="stylesheet" href="fonts/fonts.css">
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<style>
+/* Igual que la Oficina 3D de Jarvis: el laboratorio 3D a pantalla completa y paneles superpuestos (un solo tema oscuro, a propósito). */
+:root { color-scheme: dark; --void: #04070c; --panel: rgba(6, 12, 19, .84); --line: #14303d; --ion: #5fe3ff; --ion-dim: #2a7f95;
+  --amber: #ffb547; --text: #cfe9f2; --muted: #6f8f9c; --f-display: "Oxanium", "Segoe UI", sans-serif; --f-data: "IBM Plex Mono", Consolas, monospace; --f-body: "IBM Plex Sans", system-ui, sans-serif; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--void); color: var(--text); font-family: var(--f-data); overflow: hidden; }
+#world { position: fixed; inset: 0; }
+.hud { position: fixed; z-index: 2; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.title { top: max(14px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); display: grid; gap: 2px; max-width: calc(100vw - 32px); }
+.title h1 { margin: 0; font-family: var(--f-display); font-size: 22px; letter-spacing: .2em; text-shadow: 0 2px 12px #000; }
+.title h1 span { color: var(--ion); }
+.title .sub { font-size: 12px; color: var(--muted); text-shadow: 0 1px 6px #000; }
+.side { top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: min(340px, calc(100vw - 32px)); display: grid; gap: 8px; max-height: calc(100vh - 90px); overflow-y: auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; backdrop-filter: blur(6px); }
+.card h2 { margin: 0 0 6px; font-family: var(--f-display); font-size: 12px; letter-spacing: .18em; color: var(--amber); }
+.agent { display: grid; gap: 3px; padding: 7px 0; border-top: 1px solid var(--line); }
+.agent:first-of-type { border-top: 0; padding-top: 2px; }
+.agent .top { display: flex; align-items: center; gap: 8px; cursor: pointer; background: none; border: 0; color: inherit; font: inherit; padding: 0; text-align: left; }
+.agent .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.agent b { font-family: var(--f-display); font-weight: 600; letter-spacing: .05em; }
+.agent .st { margin-left: auto; font-size: 11px; color: var(--muted); }
+.agent .st.on { color: var(--ion); } .agent .st.meet { color: #c9a2ff; } .agent .st.rest { color: var(--amber); }
+.agent .task { font-size: 11.5px; color: var(--text); font-family: var(--f-body); }
+.agent .last { font-size: 11px; color: var(--muted); font-family: var(--f-body); }
+.feed { display: grid; gap: 6px; max-height: 30vh; overflow-y: auto; font-family: var(--f-body); font-size: 12px; }
+.feed div { border-left: 2px solid var(--line); padding-left: 8px; }
+.feed time { font-family: var(--f-data); font-size: 10.5px; color: var(--muted); margin-right: 6px; }
+.empty { color: var(--muted); font-size: 12px; font-family: var(--f-body); margin: 0; }
+.bar { bottom: max(14px, env(safe-area-inset-bottom)); left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { font: inherit; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; cursor: pointer; }
+.btn.hot { color: var(--void); background: var(--ion); border-color: var(--ion); }
+.btn[aria-pressed="true"] { color: var(--ion); border-color: var(--ion); }
+.btn:focus-visible, .agent .top:focus-visible, .chip:focus-visible, .x:focus-visible { outline: 2px solid var(--ion); outline-offset: 1px; }
+.help { font-size: 11px; color: var(--muted); text-shadow: 0 1px 6px #000; margin-left: auto; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; letter-spacing: .1em; z-index: 1; text-align: center; padding: 0 24px; }
+@media (max-width: 720px) { .side { top: auto; bottom: 64px; max-height: 38vh; } .help { display: none; } }
+/* panel de simulaciones (pantalla del técnico) */
+.sims { background: #07131a; color: #cfe9f2; width: min(1200px, 100%); height: min(820px, 100%); border-radius: 10px; border: 1px solid #1d3a44; display: grid; grid-template-rows: auto minmax(0,1fr); overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.6); font-family: var(--f-data); }
+.sims .top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #16303a; }
+.sims h3 { font-family: var(--f-display); margin: 0; font-size: 18px; letter-spacing: .14em; color: #5fe3ff; flex: 1 1 auto; }
+.sims .x { color: #cfe9f2; }
+.sims .estado { font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.sims .dot { width: 10px; height: 10px; border-radius: 50%; background: #ff5d5d; }
+.sims .dot.on { background: #2ee68c; box-shadow: 0 0 10px #2ee68c; animation: lat 1.6s ease-in-out infinite; }
+@keyframes lat { 50% { opacity: .45 } }
+.sims .cuerpo { overflow: auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-content: start; }
+@media (max-width: 860px) { .sims .cuerpo { grid-template-columns: minmax(0,1fr); } }
+.sims .cifras { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+@media (max-width: 620px) { .sims .cifras { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+.sims .cifra { background: #0b1a22; border-left: 4px solid var(--c); padding: 10px 14px; border-radius: 4px; }
+.sims .cifra small { display: block; font-size: 11px; color: #8fb0bb; letter-spacing: .08em; }
+.sims .cifra b { font-family: var(--f-display); font-size: 30px; color: var(--c); font-variant-numeric: tabular-nums; }
+.sims section { background: #0a171e; border: 1px solid #13303a; border-radius: 6px; padding: 12px 14px; min-width: 0; }
+.sims section h4 { margin: 0 0 10px; font-size: 12px; letter-spacing: .1em; color: #8fb0bb; font-weight: 600; }
+.sims .nucs { display: flex; flex-wrap: wrap; gap: 4px; }
+.sims .nuc { width: 22px; height: 16px; background: #13262f; border-radius: 2px; }
+.sims .nuc.on { background: #ffb547; }
+.sims table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.sims td, .sims th { padding: 5px 6px; text-align: left; border-bottom: 1px solid #12262e; vertical-align: top; }
+.sims th { color: #8fb0bb; font-weight: 600; font-size: 11px; letter-spacing: .06em; }
+.sims td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sims .barra { position: relative; height: 6px; background: #13262f; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.sims .barra i { position: absolute; inset: 0 auto 0 0; background: #ffb547; }
+.sims .ok { color: #7fd18a; } .sims .mal { color: #ff8a8a; } .sims .gris { color: #5d7a84; }
+.sims canvas { width: 100%; display: block; }
+.sims .ancho { grid-column: 1 / -1; }
+.sims .exp { font-size: 12.5px; color: #8fb0bb; line-height: 1.5; margin: 8px 0 0; }
+/* mapa de la pizarra */
+.modal { position: fixed; inset: 0; z-index: 20; background: rgba(4,7,12,.72); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.sheet { background: #f6f8f8; color: #1d2624; width: min(1200px, 100%); height: min(800px, 100%); border-radius: 10px; border: 10px solid #b9c2c7; display: grid; grid-template-rows: auto auto minmax(0,1fr); overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.6); font-family: var(--f-body); }
+.sheet .top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #d3dbd8; }
+.sheet h3 { font-family: var(--f-display); margin: 0; font-size: 18px; letter-spacing: .12em; flex: 1 1 auto; color: #0f3b44; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 12px; border: 1px solid #c6d0cc; background: #fff; color: #1d2624; border-radius: 99px; padding: 3px 10px; cursor: pointer; }
+.chip[aria-pressed="false"] { opacity: .4; }
+.x { font: inherit; font-size: 18px; background: none; border: 0; cursor: pointer; color: #1d2624; padding: 4px 8px; }
+.mapa { display: grid; grid-template-columns: minmax(0,1fr) 320px; min-height: 0; }
+@media (max-width: 760px) { .mapa { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; } }
+.mapa svg { width: 100%; height: 100%; display: block; cursor: grab; background-image: radial-gradient(#d8e0de 1px, transparent 1px); background-size: 22px 22px; touch-action: none; }
+.det { border-left: 1px solid #d3dbd8; padding: 14px; overflow: auto; font-size: 14px; }
+@media (max-width: 760px) { .det { border-left: 0; border-top: 1px solid #d3dbd8; max-height: 38vh; } }
+.det h4 { font-family: var(--f-display); margin: 0 0 6px; font-size: 17px; }
+.det .meta { font-family: var(--f-data); font-size: 11.5px; color: #5d6b67; margin-bottom: 8px; }
+.det p { margin: 0 0 8px; white-space: pre-wrap; line-height: 1.5; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.agent .q { font: inherit; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--void); background: var(--amber); border: 0; border-radius: 4px; padding: 4px 8px; cursor: pointer; justify-self: start; }
+.duda { max-width: min(760px, 100%); height: auto; max-height: min(86vh, 100%); grid-template-rows: auto minmax(0,1fr) !important; }
+.duda .body { padding: 16px 18px; overflow: auto; display: grid; gap: 10px; }
+.duda .body p { margin: 0; white-space: pre-wrap; line-height: 1.55; }
+.duda .meta { font-family: var(--f-data); font-size: 12px; color: #5d6b67; }
+.duda textarea { font: inherit; font-size: 14px; width: 100%; box-sizing: border-box; min-height: 110px; border: 1px solid #c6d0cc; border-radius: 6px; padding: 10px; resize: vertical; }
+.duda .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.duda .send { font: inherit; font-weight: 600; background: #0f7d6c; color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; cursor: pointer; }
+.duda .ok { color: #2f7d3a; font-size: 13px; } .duda .err { color: #b4403a; font-size: 13px; }
+.tl { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid #d3dbd8; font-family: var(--f-data); font-size: 12px; color: #5d6b67; }
+.tl input { flex: 1 1 auto; accent-color: #0f7d6c; min-width: 0; }
+.tl button { font: inherit; border: 1px solid #c6d0cc; background: #fff; border-radius: 6px; padding: 3px 10px; cursor: pointer; color: #1d2624; }
+.mapa svg { user-select: none; -webkit-user-select: none; cursor: grab; }
+.mapa svg.arrastra { cursor: grabbing; }
+.mapa svg .nd { cursor: pointer; }
+.mapa svg .nd:focus { outline: none; }
+.mapa svg .nd:focus-visible rect:first-child { stroke: #0f7d6c; stroke-width: 2.5; }
+.chat { display: grid; gap: 8px; }
+.chat .msgs { display: grid; gap: 6px; max-height: 26vh; overflow-y: auto; font-family: var(--f-body); font-size: 12.5px; padding-right: 4px; }
+.chat .m { padding: 6px 9px; border-radius: 8px; background: rgba(95,227,255,.06); border: 1px solid var(--line); justify-self: start; max-width: 92%; white-space: pre-wrap; }
+.chat .m.yo { justify-self: end; background: rgba(95,227,255,.16); border-color: var(--ion-dim); }
+.chat .m b { font-family: var(--f-data); font-size: 10.5px; font-weight: 500; color: var(--muted); display: block; margin-bottom: 2px; }
+.chat form { display: flex; gap: 6px; }
+.chat textarea { flex: 1 1 auto; min-width: 0; font: inherit; font-family: var(--f-body); font-size: 13px; background: rgba(4,7,12,.6); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; resize: none; height: 38px; }
+.chat textarea:focus-visible { outline: 2px solid var(--ion); outline-offset: 1px; }
+.chat .send2 { font: inherit; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; background: var(--ion); color: var(--void); border: 0; border-radius: 6px; padding: 0 12px; cursor: pointer; }
+.chat .nota { font-size: 11px; color: var(--muted); font-family: var(--f-body); }
+.limite { position: fixed; z-index: 5; left: 50%; top: max(70px, calc(env(safe-area-inset-top) + 56px)); transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); background: rgba(20,12,4,.92); border: 1px solid var(--amber); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; font-family: var(--f-body); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.limite b { font-family: var(--f-display); letter-spacing: .12em; color: var(--amber); font-size: 13px; }
+.limite p { margin: 0; font-size: 13px; color: var(--text); }
+.limite .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.limite .reint { font: inherit; font-weight: 600; background: var(--amber); color: var(--void); border: 0; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+.limite small { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="loading">ENCENDIENDO EL LABORATORIO…</div>
+<div id="world" aria-label="Laboratorio 3D del equipo Full"></div>
+<div class="hud title"><h1>LABORATORIO <span>JARVIS</span></h1><div class="sub" id="sub">Equipo Full · misión: la Full idéntica a una real, sin parches</div></div>
+<div class="limite" id="limite" hidden role="status"><b>EL EQUIPO SE HA QUEDADO SIN LÍMITE</b><p id="limtxt"></p><div class="row"><button class="reint" id="reint">Reintentar</button><small id="limmsg">Púlsalo cuando se haya restablecido el límite de Claude.</small></div></div>
+<div class="hud side">
+  <div class="card"><h2>PUESTOS</h2><div id="puestos"><p class="empty">Cuando el equipo empiece, aquí verás qué hace cada uno. Pulsa un nombre para ir a su puesto.</p></div></div>
+  <div class="card chat"><h2>CHAT CON EL EQUIPO</h2><div class="msgs" id="chatmsgs"><p class="empty">Escribe aquí si quieres decirles o preguntarles algo. Te contesta el director (o quien él diga).</p></div><form id="chatf"><label for="chatt" class="sr" style="position:absolute;left:-9999px">Mensaje para el equipo</label><textarea id="chatt" placeholder="Mensaje para el equipo…"></textarea><button class="send2" type="submit">Enviar</button></form><div class="nota" id="chatnota"></div></div>
+  <div class="card"><h2>DIARIO</h2><div class="feed" id="feed"><p class="empty">Lo que vayan haciendo aparecerá aquí, lo más nuevo arriba.</p></div></div>
+</div>
+<div class="hud bar">
+  <button class="btn hot" id="abrir">Pizarra</button>
+  <button class="btn" id="bsims">Simulaciones</button>
+  <button class="btn" id="home">Vista inicial</button>
+  <button class="btn" id="spin" aria-pressed="false">Giro automático</button>
+  <button class="btn" id="panels" aria-pressed="true">Paneles</button>
+  <button class="btn" id="sonido" aria-pressed="true">Sonido</button>
+  <button class="btn" id="toOffice">Oficina</button>
+  <button class="btn" id="close">Cerrar (Esc)</button>
+  <span class="help">Arrastra: girar · Rueda: zoom · Botón derecho: mover · Doble clic: acercarte · Pulsa la pizarra de la pared o la pantalla del técnico</span>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="sheet">
+    <div class="top"><h3 id="mt">PIZARRA DEL EQUIPO</h3><div class="legend" id="filtros"></div><button class="chip" id="encuadrar">Encuadrar</button><button class="x" id="cerrar" aria-label="Cerrar la pizarra">✕</button></div>
+    <div class="tl"><button id="tlplay" aria-label="Reproducir la historia de la pizarra">▶</button><input type="range" id="tlr" min="0" max="0" value="0" aria-label="Momento de la pizarra"><span id="tlt">ahora</span></div>
+    <div class="mapa"><svg id="svg" role="img" aria-label="Mapa de notas del equipo"></svg><div class="det" id="det"><p style="color:#5d6b67">Pulsa una tarjeta para leerla entera. Arrastra para moverte y usa la rueda (o dos dedos) para acercar. Las columnas van por tipo y las tarjetas por hora; el punto de color dice quién la escribió.</p></div></div>
+  </div>
+</div>
+
+<script>
+// Cerrar funciona SIEMPRE, aunque falle la carga del 3D (va antes y fuera del resto). Esc cierra antes la pizarra si está abierta.
+document.getElementById('close').onclick = () => window.jarvis.closeLab()
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('modal').hidden && document.getElementById('msims').hidden) window.jarvis.closeLab() })
+document.getElementById('toOffice').onclick = () => window.jarvis.openOffice()
+</script>
+<div class="modal" id="msims" hidden role="dialog" aria-modal="true" aria-labelledby="st">
+  <div class="sims">
+    <div class="top"><h3 id="st">SIMULACIONES · PC DE TONY</h3><span class="estado"><span class="dot" id="sdot"></span><span id="sest">—</span></span><button class="x" id="scerrar" aria-label="Cerrar el panel de simulaciones">✕</button></div>
+    <div class="cuerpo" id="scuerpo"></div>
+  </div>
+</div>
+<div class="modal" id="mduda" hidden role="dialog" aria-modal="true" aria-labelledby="dt">
+  <div class="sheet duda">
+    <div class="top"><h3 id="dt">DUDA DEL EQUIPO</h3><button class="x" id="dcerrar" aria-label="Cerrar la duda">✕</button></div>
+    <div class="body" id="dbody"></div>
+  </div>
+</div>
+
+<script type="module">
+import { createLab, EQUIPO } from './lab3d.js'
+const $ = id => document.getElementById(id)
+const ESTADO = { pensando: ['pensando', 'on'], leyendo: ['leyendo', 'on'], probando: ['probando', 'on'], revisando: ['revisando', 'on'], esperando: ['esperando', ''], reunion: ['en la pizarra', 'meet'], descanso: ['café', 'rest'], fuera: ['fuera', ''] }
+const TIPOS = { objetivo: '#0f7d6c', idea: '#1f6fb2', hipotesis: '#7a4fb5', prueba: '#c2571a', resultado: '#2f7d3a', dato: '#5d6b67', decision: '#1d2624', descartada: '#9aa7a3' }
+const EST_BORDE = { abierta: '#9aa7a3', en_curso: '#b7791f', cumple: '#2f7d3a', falla: '#b4403a', descartada: '#c6d0cc', decidida: '#1d2624' }
+const NOMBRE = Object.fromEntries(EQUIPO.map(e => [e.key, e.name])), COLOR = Object.fromEntries(EQUIPO.map(e => [e.key, e.color]))
+let S = { puestos: {}, notas: [], diario: [], puntuacion: [], dudas: [] }
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+let lab = null
+try { lab = createLab($('world'), { onBoard: abrir, onFocus: () => {}, onDuda: k => abrirDuda(k), onMonitor: () => abrirSims() }); $('loading').remove() }
+catch (e) { $('loading').textContent = 'No se pudo encender el 3D en este navegador (' + e.message + '). Los paneles y la pizarra siguen funcionando.' }
+
+function render() {
+  const hay = Object.keys(S.puestos).length
+  if (hay) $('puestos').innerHTML = EQUIPO.map(e => { const p = S.puestos[e.key] || {}, [txt, cls] = ESTADO[p.estado] || ESTADO.fuera
+    return `<div class="agent"><button class="top" data-k="${e.key}"><span class="dot" style="background:${e.color}"></span><b>${esc(e.name)}</b><span class="st ${cls}">${esc(txt)}</span></button><div class="task">${esc(p.tarea || '—')}</div>${p.ultimo ? `<div class="last">Último: ${esc(p.ultimo)}</div>` : ''}${(S.dudas || []).some(d => d.rol === e.key && d.estado === 'abierta') ? `<button class="q" data-k="${e.key}">! Tiene una duda para ti</button>` : ''}</div>` }).join('')
+  if (S.diario.length) $('feed').innerHTML = S.diario.slice().reverse().slice(0, 100).map(d => `<div style="border-left-color:${COLOR[d.rol] || '#14303d'}"><time>${esc(d.hora)}</time><b>${esc(NOMBRE[d.rol] || d.rol)}</b> · ${esc(d.texto)}</div>`).join('')
+  $('sub').textContent = `Equipo Full · ${S.notas.length} notas en la pizarra · ${S.diario.length} cosas hechas${S.actualizado ? ' · ' + S.actualizado : ''}`
+  pintaChat(); pintaLimite()
+  lab?.setState(S)
+  if (!$('modal').hidden) { syncTL(); dibuja(false) }
+  avisos()
+}
+$('puestos').addEventListener('click', e => { const b = e.target.closest('.top'); if (b) lab?.focusAgent(b.dataset.k) })
+$('home').onclick = () => lab?.resetView()
+$('spin').onclick = e => { const v = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', v); lab?.setAutoRotate(v) }
+$('panels').onclick = e => { const v = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', v); document.querySelector('.side').hidden = !v }
+
+
+// ---------------- dudas para Tony (el «!» encima del agente)
+let dudaAbierta = null
+function abrirDuda(k) { const d = (S.dudas || []).find(x => x.rol === k && x.estado === 'abierta') || (S.dudas || []).filter(x => x.rol === k).slice(-1)[0]; if (!d) return; dudaAbierta = d.id
+  $('dt').textContent = 'DUDA DEL ' + (NOMBRE[d.rol] || d.rol).toUpperCase()
+  $('dbody').innerHTML = `<h4 style="margin:0;font-family:var(--f-display);font-size:18px">${esc(d.titulo)}</h4><div class="meta">${esc(d.id)} · ${esc(d.hora)}${d.informe ? ' · informe: ' + esc(d.informe) : ''}</div><p>${esc(d.texto || d.resumen)}</p>` +
+    (d.estado === 'respondida' ? `<div class="meta">Tu respuesta (${esc(d.respondida_por)}, ${esc(d.hora_respuesta)}):</div><p>${esc(d.respuesta)}</p>` : '') + (d.estado === 'abierta' ? `<label for="dtexto" class="meta">Tu respuesta (le llega al equipo en menos de un minuto):</label><textarea id="dtexto"></textarea><div class="row"><button class="send" id="denviar">Enviar respuesta</button><span id="dmsg"></span></div>` : '')
+  $('mduda').hidden = false; setTimeout(() => $('dtexto')?.focus(), 50) }
+function cerrarDuda() { $('mduda').hidden = true; dudaAbierta = null }
+$('dcerrar').onclick = cerrarDuda
+$('mduda').addEventListener('click', e => { if (e.target.id === 'mduda') cerrarDuda() })
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('mduda').hidden) { e.stopImmediatePropagation(); cerrarDuda() } }, true)
+$('puestos').addEventListener('click', e => { const b = e.target.closest('.q'); if (b) abrirDuda(b.dataset.k) })
+$('dbody').addEventListener('click', async e => { if (e.target.id !== 'denviar') return; const t = $('dtexto').value.trim(); if (!t) { $('dmsg').className = 'err'; $('dmsg').textContent = 'Escribe la respuesta antes de enviar.'; return }
+  e.target.disabled = true; $('dmsg').className = ''; $('dmsg').textContent = 'Enviando…'
+  try { const r = await window.jarvis.labAnswer(dudaAbierta, t); if (r && r.ok) { $('dmsg').className = 'ok'; $('dmsg').textContent = 'Enviada. El equipo la recibirá enseguida.'; setTimeout(refresca, 800) } else { e.target.disabled = false; $('dmsg').className = 'err'; $('dmsg').textContent = 'No se pudo guardar: ' + ((r && r.detalle) || 'sin respuesta del servidor') } }
+  catch (err) { e.target.disabled = false; $('dmsg').className = 'err'; $('dmsg').textContent = 'Sin conexión con el servidor de Jarvis; prueba otra vez o responde por Telegram.' } })
+
+// ---------------- barra de tiempo de la pizarra
+let corte = null, tlTimer = null
+function horasPizarra() { return [...new Set(S.notas.map(n => n.hora || '').filter(Boolean))].sort() }
+function syncTL() { const hs = horasPizarra(), r = $('tlr'), enAhora = corte === null; r.max = Math.max(0, hs.length - 1); if (enAhora) r.value = r.max; $('tlt').textContent = enAhora ? 'ahora · ' + S.notas.length + ' notas' : hs[+r.value] }
+$('tlr').addEventListener('input', () => { const hs = horasPizarra(), v = +$('tlr').value; corte = v >= hs.length - 1 ? null : hs[v]; syncTL(); dibuja(false) })
+$('tlplay').onclick = () => { if (tlTimer) { clearInterval(tlTimer); tlTimer = null; $('tlplay').textContent = '▶'; return }
+  const hs = horasPizarra(); if (!hs.length) return; let k = 0; $('tlplay').textContent = '❚❚'
+  tlTimer = setInterval(() => { corte = k >= hs.length - 1 ? null : hs[k]; $('tlr').value = k; syncTL(); dibuja(false); if (++k >= hs.length) { clearInterval(tlTimer); tlTimer = null; $('tlplay').textContent = '▶' } }, 700) }
+
+// ---------------- avisos sonoros (dudas nuevas, revisor que tumba algo, diana en verde, hitos)
+let sonidoOn = true; try { sonidoOn = localStorage.getItem('labSonido') !== 'no' } catch {}
+$('sonido').setAttribute('aria-pressed', sonidoOn)
+$('sonido').onclick = e => { sonidoOn = !sonidoOn; e.currentTarget.setAttribute('aria-pressed', sonidoOn); try { localStorage.setItem('labSonido', sonidoOn ? 'si' : 'no') } catch {} ; if (sonidoOn) tono('ok') }
+let actx = null
+function tono(tipo) { if (!sonidoOn) return; try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); const t0 = actx.currentTime
+  const notas = { duda: [[880, 0], [1175, 0.16]], mal: [[220, 0], [185, 0.18]], ok: [[660, 0], [880, 0.12], [1320, 0.24]], hito: [[523, 0], [784, 0.14]] }[tipo] || [[660, 0]]
+  for (const [f, dt] of notas) { const o = actx.createOscillator(), g = actx.createGain(); o.type = tipo === 'mal' ? 'sawtooth' : 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(tipo === 'mal' ? 0.06 : 0.12, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.35); o.connect(g).connect(actx.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.4) } } catch {} }
+let visto = null
+function avisos() { const dudas = new Set((S.dudas || []).filter(d => d.estado === 'abierta').map(d => d.id)), notas = new Map(S.notas.map(n => [n.id, n.estado + '|' + n.tipo])), hitos = S.diario.filter(d => /MONTAJE OK|OK REVISOR|CANDIDATO CERRADO/i.test(d.texto)).length
+  if (visto) { let q = null
+    for (const id of dudas) if (!visto.dudas.has(id)) q = 'duda'
+    for (const [id, v] of notas) if (visto.notas.get(id) !== v) { const n = S.notas.find(x => x.id === id); if (n && (n.estado === 'cumple' || (n.tipo === 'resultado' && n.estado === 'cumple'))) q ||= 'ok'; if (n && (n.estado === 'falla' || n.estado === 'descartada' || n.tipo === 'descartada') && n.autor === 'revisor') q = q === 'duda' ? q : 'mal' }
+    if (!q && hitos > visto.hitos) q = 'hito'
+    if (q) tono(q) }
+  visto = { dudas, notas, hitos } }
+
+
+// ---------------- chat con el equipo
+function pintaChat() { const c = S.chat || []; if (!c.length) return; const el = $('chatmsgs'), abajo = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+  el.innerHTML = c.slice(-60).map(m => `<div class="m ${m.de === 'dueno' ? 'yo' : ''}"><b>${esc(m.de === 'dueno' ? 'Tú' : (NOMBRE[m.de] || m.de))} · ${esc((m.hora || '').slice(11))}</b>${esc(m.texto)}</div>`).join('')
+  if (abajo) el.scrollTop = el.scrollHeight }
+$('chatf').addEventListener('submit', async e => { e.preventDefault(); const t = $('chatt').value.trim(); if (!t) return; $('chatnota').textContent = 'Enviando…'
+  try { const r = await window.jarvis.labChat(t); if (r && r.ok) { $('chatt').value = ''; $('chatnota').textContent = 'Enviado. El director lo verá en menos de un minuto.'; setTimeout(refresca, 600) } else $('chatnota').textContent = 'No se pudo enviar: ' + ((r && r.detalle) || 'sin respuesta') } catch { $('chatnota').textContent = 'Sin conexión con el servidor de Jarvis.' } })
+$('chatt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatf').requestSubmit() } })
+
+
+// ---------------- sin límite de uso: aviso y reintento
+function pintaLimite() { const L = S.limite || {}; $('limite').hidden = !L.activo; if (L.activo) $('limtxt').textContent = `Desde las ${(L.desde || '').slice(11)} se han ido y han apagado las luces. Claude dijo: «${L.texto || 'límite alcanzado'}».` }
+$('reint').onclick = async e => { e.currentTarget.disabled = true; $('limmsg').textContent = 'Reintentando…'
+  try { const r = await window.jarvis.labRetry(); $('limmsg').textContent = r && r.ok ? 'Hecho: vuelven a entrar. Si el límite aún no se ha restablecido, volverá a salir este aviso.' : 'No se pudo: ' + ((r && r.detalle) || 'sin respuesta') }
+  catch { $('limmsg').textContent = 'Sin conexión con el servidor de Jarvis.' } setTimeout(() => { $('reint').disabled = false; refresca() }, 4000) }
+
+// ---------------- mapa de la pizarra: columnas por tipo, tarjetas por hora; se dibuja una vez y solo se mueve la vista
+const COLS = [['objetivo', 'Objetivo'], ['dato', 'Datos'], ['hipotesis', 'Hipótesis'], ['idea', 'Ideas'], ['prueba', 'Pruebas'], ['resultado', 'Resultados'], ['decision', 'Decisiones'], ['descartada', 'Descartadas']]
+const filtro = Object.fromEntries(Object.keys(TIPOS).map(k => [k, true]))
+$('filtros').innerHTML = Object.keys(TIPOS).map(k => `<button class="chip" aria-pressed="true" data-t="${k}"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${TIPOS[k]};margin-right:5px"></span>${k}</button>`).join('')
+$('filtros').addEventListener('click', e => { const b = e.target.closest('.chip'); if (!b) return; const k = b.dataset.t; filtro[k] = !filtro[k]; b.setAttribute('aria-pressed', filtro[k]); dibuja(false) })
+let view = { x: 0, y: 0, k: 1 }, sel = null, firma = '', caja = null
+const CW = 230, CARD = 212, GAP = 14
+function abrir() { $('modal').hidden = false; corte = null; syncTL(); firma = ''; dibuja(true); $('cerrar').focus() }
+function cerrar() { $('modal').hidden = true; $('abrir').focus() }
+$('abrir').onclick = abrir; $('cerrar').onclick = cerrar
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('modal').hidden) cerrar() })
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') cerrar() })
+const wrap = (s, n) => { const out = []; let l = ''; for (const x of String(s).split(' ')) { if ((l + ' ' + x).trim().length > n) { out.push(l.trim()); l = x } else l += ' ' + x } if (l.trim()) out.push(l.trim()); return out.slice(0, 3) }
+function aplicaVista() { const g = $('svg').querySelector('#vp'); if (g) g.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`) }
+function encuadra() { const r = $('svg').getBoundingClientRect(); if (!caja || !r.width) return; view.k = Math.min(1.1, Math.max(0.3, Math.min(r.width / (caja.w + 40), r.height / (caja.h + 40)))); view.x = (r.width - caja.w * view.k) / 2; view.y = 16; aplicaVista() }
+function dibuja(reset) {
+  const svg = $('svg'), vis = S.notas.filter(n => filtro[n.tipo] !== false && (corte === null || (n.hora || '') <= corte))
+  const f = JSON.stringify([vis.map(n => [n.id, n.estado, n.titulo]), sel])
+  if (f === firma && !reset) return; firma = f
+  if (!vis.length) { svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" fill="#5d6b67" font-family="IBM Plex Sans, sans-serif" font-size="15">La pizarra está vacía con estos filtros.</text>`; caja = null; return }
+  const cols = COLS.filter(([t]) => vis.some(n => n.tipo === t)), pos = new Map(); let maxH = 0
+  cols.forEach(([t], c) => { let y = 46; vis.filter(n => n.tipo === t).sort((a, b) => (a.hora || '').localeCompare(b.hora || '')).forEach(n => { const h = 40 + wrap(n.titulo || '', 26).length * 16; pos.set(n.id, { x: c * CW, y, h }); y += h + GAP }); maxH = Math.max(maxH, y) })
+  caja = { w: cols.length * CW, h: maxH }
+  let g = `<g id="vp">`
+  cols.forEach(([t, nom], c) => { g += `<text x="${c * CW + 4}" y="22" font-family="Oxanium, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5" fill="${TIPOS[t] || '#5d6b67'}">${nom.toUpperCase()}</text><line x1="${c * CW}" y1="32" x2="${c * CW + CARD}" y2="32" stroke="${TIPOS[t] || '#9aa7a3'}" stroke-width="2"/>` })
+  vis.forEach(n => (n.enlaces || []).forEach(m => { const A = pos.get(n.id), B = pos.get(m); if (!A || !B) return
+    const ax = A.x + (B.x > A.x ? CARD : B.x < A.x ? 0 : CARD), ay = A.y + A.h / 2, bx = B.x + (B.x > A.x ? 0 : B.x < A.x ? CARD : CARD), by = B.y + B.h / 2, dx = Math.max(40, Math.abs(bx - ax) / 2) * (B.x >= A.x ? 1 : -1)
+    const on = sel && (sel === n.id || sel === m)
+    g += `<path d="M${ax},${ay} C${ax + dx},${ay} ${bx - dx},${by} ${bx},${by}" fill="none" stroke="${on ? '#0f7d6c' : '#b9c2c7'}" stroke-width="${on ? 2.4 : 1.4}" opacity="${sel && !on ? 0.35 : 1}"/>` }))
+  vis.forEach(n => { const p = pos.get(n.id), c = TIPOS[n.tipo] || '#5d6b67', b = EST_BORDE[n.estado] || '#9aa7a3', lines = wrap(n.titulo || '', 26), on = sel === n.id
+    g += `<g class="nd" data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.titulo)}" opacity="${n.estado === 'descartada' ? 0.55 : 1}">
+      <rect x="${p.x}" y="${p.y}" width="${CARD}" height="${p.h}" rx="7" fill="${on ? '#eef8f6' : '#fffdf3'}" stroke="${on ? '#0f7d6c' : '#d3dbd8'}" stroke-width="${on ? 2.5 : 1}"/>
+      <rect x="${p.x}" y="${p.y}" width="5" height="${p.h}" rx="2" fill="${c}"/>
+      <circle cx="${p.x + 16}" cy="${p.y + 15}" r="4.5" fill="${COLOR[n.autor] || '#9aa7a3'}"/>
+      <text x="${p.x + 26}" y="${p.y + 19}" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="#5d6b67">${esc(NOMBRE[n.autor] || n.autor || '')} · ${esc((n.hora || '').slice(11))}</text>
+      <rect x="${p.x + CARD - 62}" y="${p.y + 7}" width="54" height="15" rx="7" fill="${b}" opacity=".18"/><text x="${p.x + CARD - 35}" y="${p.y + 18}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="${b}">${esc((n.estado || '').replace('_', ' '))}</text>
+      ${lines.map((l, i) => `<text x="${p.x + 14}" y="${p.y + 40 + i * 16}" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="600" fill="#1d2624">${esc(l)}</text>`).join('')}</g>` })
+  svg.innerHTML = g + '</g>'; if (reset) encuadra(); else aplicaVista()
+}
+function detalle(id) { const n = S.notas.find(x => x.id === id); if (!n) return; sel = id
+  $('det').innerHTML = `<h4>${esc(n.titulo)}</h4><div class="meta">${esc(n.tipo)} · ${esc(n.estado || '')} · ${esc(NOMBRE[n.autor] || n.autor)} · ${esc(n.hora || '')}</div><p>${esc(n.texto || '')}</p>${n.archivo ? `<div class="meta">Archivo: ${esc(n.archivo)}</div>` : ''}${(n.enlaces || []).length ? `<div class="meta">Relacionada con:</div>${n.enlaces.map(m => { const o = S.notas.find(x => x.id === m); return o ? `<button class="chip rel" data-id="${esc(m)}" style="margin:0 6px 6px 0">${esc(o.titulo)}</button>` : '' }).join('')}` : ''}`
+  dibuja(false) }
+$('det').addEventListener('click', e => { const b = e.target.closest('.rel'); if (b) detalle(b.dataset.id) })
+// mover y acercar: arrastrar el fondo o una tarjeta mueve la vista; un toque sin mover abre la tarjeta; rueda o dos dedos = zoom
+const svg = $('svg'), ptrs = new Map(); let mov = null
+svg.addEventListener('pointerdown', e => { svg.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); mov = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, nd: e.target.closest('.nd')?.dataset.id, d0: null, k0: view.k }; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; mov.d0 = Math.hypot(a.x - b.x, a.y - b.y); mov.cx = (a.x + b.x) / 2; mov.cy = (a.y + b.y) / 2 } e.preventDefault() })
+svg.addEventListener('pointermove', e => { if (!mov || !ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (ptrs.size === 2 && mov.d0) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = svg.getBoundingClientRect(), mx = mov.cx - r.left, my = mov.cy - r.top, k = Math.min(2.5, Math.max(0.25, mov.k0 * d / mov.d0)); view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k; mov.moved = true; aplicaVista(); return }
+  const dx = e.clientX - mov.x, dy = e.clientY - mov.y; if (!mov.moved && Math.abs(dx) + Math.abs(dy) < 5) return; mov.moved = true; svg.classList.add('arrastra'); view.x = mov.vx + dx; view.y = mov.vy + dy; aplicaVista() })
+const suelta = e => { ptrs.delete(e.pointerId); if (!mov) return; if (!mov.moved && mov.nd && ptrs.size === 0) detalle(mov.nd); if (ptrs.size === 0) { mov = null; svg.classList.remove('arrastra') } }
+svg.addEventListener('pointerup', suelta); svg.addEventListener('pointercancel', suelta)
+svg.addEventListener('keydown', e => { const nd = e.target.closest('.nd'); if (nd && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); detalle(nd.dataset.id) } })
+svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, k = Math.min(2.5, Math.max(0.25, view.k * Math.exp(-e.deltaY * 0.0012))); view.x = mx - (mx - view.x) * k / view.k; view.y = my - (my - view.y) * k / view.k; view.k = k; aplicaVista() }, { passive: false })
+$('encuadrar').onclick = encuadra
+
+
+// ---------------- panel de simulaciones (se abre con el botón o pulsando la pantalla del técnico)
+const fmtSeg = s => s == null ? '—' : s < 60 ? s + ' s' : s < 3600 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1).replace('.', ',') + ' h'
+function abrirSims() { $('msims').hidden = false; pintaSims(); $('scerrar').focus() }
+function cerrarSims() { $('msims').hidden = true; $('bsims').focus() }
+$('bsims').onclick = abrirSims; $('scerrar').onclick = cerrarSims
+$('msims').addEventListener('click', e => { if (e.target.id === 'msims') cerrarSims() })
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('msims').hidden) { e.stopImmediatePropagation(); cerrarSims() } }, true)
+function pintaSims() {
+  const X = S.sims || {}, pc = X.pc || {}, ec = X.en_curso || [], rec = X.recientes || [], vivo = !!pc.conectado, media = X.media_seg || 600
+  $('sdot').className = 'dot' + (vivo ? ' on' : ''); $('sest').textContent = !S.sims ? 'sin datos' : vivo ? `conectado (hace ${pc.hace} s)` : `sin conexión (hace ${fmtSeg(pc.hace)})`
+  const nuc = +pc.nucleos || 16, act = +pc.activos || 0
+  const cif = [['EN MARCHA', ec.length, '#ffb547'], ['EN COLA', X.cola ?? 0, '#5fb8ff'], ['HECHAS HOY', X.hoy ?? 0, '#7fd18a'], ['TARDAN DE MEDIA', fmtSeg(X.media_seg), '#c9a2ff']]
+  $('scuerpo').innerHTML = `
+    <div class="cifras">${cif.map(([l, v, c]) => `<div class="cifra" style="--c:${c}"><small>${l}</small><b>${esc(v)}</b></div>`).join('')}</div>
+    <section><h4>NÚCLEOS DEL PROCESADOR · ${act} DE ${nuc} SIMULANDO</h4><div class="nucs">${Array.from({ length: nuc }, (_, k) => `<span class="nuc${k < act ? ' on' : ''}"></span>`).join('')}</div>
+      <p class="exp">Tu PC hace como mucho ${Math.max(1, nuc - 2)} simulaciones a la vez y deja 2 núcleos libres para ti. Si se corta la conexión, lo pedido espera en cola hasta que vuelva.</p></section>
+    <section><h4>TERMINADAS POR HORA · ÚLTIMAS 24 H</h4><canvas id="shoras" height="120"></canvas></section>
+    <section class="ancho"><h4>EN MARCHA AHORA (${ec.length})</h4>${ec.length ? `<table><thead><tr><th>Simulación</th><th>Parámetros</th><th class="n">Lleva</th></tr></thead><tbody>${ec.map(j => `<tr><td>${esc((j.script || '').replace(/\.js$/, ''))}<div class="barra"><i style="width:${Math.min(100, (j.seg || 0) / Math.max(60, media) * 100).toFixed(0)}%"></i></div></td><td>${esc(j.env)}</td><td class="n">${fmtSeg(j.seg)}</td></tr>`).join('')}</tbody></table><p class="exp">La barra compara lo que lleva con lo que tardan de media las últimas; si se pasa de largo no pasa nada, unas tardan más que otras.</p>` : `<p class="gris">${vivo ? 'Ninguna: el PC está libre esperando a que el equipo pida algo.' : 'El PC no está conectado.'}</p>`}</section>
+    <section class="ancho"><h4>ÚLTIMA TRAZA DEL MODELO SOBRE LA REAL (FIG. 3C)</h4><canvas id="straza" height="260"></canvas><p class="exp">${S.monitor && S.monitor.modelo ? `Gris: la Full real. Naranja: la última simulación que el banco guardó como traza (${esc((S.monitor.hora || '').slice(5))}${S.monitor.resumen ? ' · ' + esc(S.monitor.resumen) : ''}).` : 'El banco aún no ha guardado ninguna traza del modelo.'}</p></section>
+    <section class="ancho"><h4>ÚLTIMAS TERMINADAS</h4>${rec.length ? `<table><thead><tr><th>Hora</th><th>Resultado</th><th class="n">Tardó</th><th>Lo último que escribió</th></tr></thead><tbody>${rec.map(r => `<tr><td>${esc(r.hora)}</td><td class="${r.cancelada ? 'gris' : r.codigo === 0 ? 'ok' : 'mal'}">${r.cancelada ? 'cancelada' : r.codigo === 0 ? 'bien' : 'error'}</td><td class="n">${fmtSeg(r.seg)}</td><td style="word-break:break-all">${esc(r.salida)}</td></tr>`).join('')}</tbody></table>` : '<p class="gris">Todavía ninguna.</p>'}</section>`
+  // gráfica por horas
+  const ch = $('shoras'), g1 = ch.getContext('2d'), W1 = ch.clientWidth; ch.width = W1 * devicePixelRatio; ch.height = 120 * devicePixelRatio; g1.scale(devicePixelRatio, devicePixelRatio)
+  const ph = X.por_hora || [], mx = Math.max(1, ...ph), bw = (W1 - 8) / 24
+  g1.font = '11px "IBM Plex Mono",monospace'
+  ph.forEach((n, i) => { const h = n / mx * 86; g1.fillStyle = i === 23 ? '#7fd18a' : 'rgba(127,209,138,.5)'; g1.fillRect(4 + i * bw, 96 - h, bw - 3, h) })
+  g1.fillStyle = '#5d7a84'; g1.fillText('hace 24 h', 4, 114); g1.textAlign = 'right'; g1.fillText('ahora', W1 - 4, 114); g1.fillText('máx. ' + mx + '/h', W1 - 4, 10)
+  // traza
+  const ct = $('straza'), g2 = ct.getContext('2d'), W2 = ct.clientWidth, H2 = 260; ct.width = W2 * devicePixelRatio; ct.height = H2 * devicePixelRatio; g2.scale(devicePixelRatio, devicePixelRatio)
+  g2.fillStyle = '#050c11'; g2.fillRect(0, 0, W2, H2)
+  const XX = s => 40 + (s + 0.5) / 8 * (W2 - 50), YY = v => 10 + (25 - v) / 85 * (H2 - 34)
+  g2.font = '11px "IBM Plex Mono",monospace'; g2.strokeStyle = '#123039'
+  for (let v = 20; v >= -60; v -= 20) { g2.beginPath(); g2.moveTo(40, YY(v)); g2.lineTo(W2, YY(v)); g2.stroke(); g2.fillStyle = '#5d7a84'; g2.fillText(v + ' mV', 0, YY(v) + 4) }
+  for (let s = 0; s <= 7; s++) { g2.fillStyle = '#5d7a84'; g2.fillText(s + ' s', XX(s) - 6, H2 - 6) }
+  const lin = (pts, c, w) => { g2.strokeStyle = c; g2.lineWidth = w; g2.beginPath(); pts.forEach(([s, v], k) => { const x = XX(s), y = YY(Math.max(-60, Math.min(25, v))); k ? g2.lineTo(x, y) : g2.moveTo(x, y) }); g2.stroke() }
+  if (S.monitor && S.monitor.real) lin(S.monitor.real, 'rgba(207,233,242,.75)', 1.4)
+  if (S.monitor && S.monitor.modelo) lin(S.monitor.modelo, '#ffb547', 1.3)
+}
+
+// ---------------- datos en vivo del equipo (puente de Jarvis → /lab, cada 4 s)
+render()
+let fallos = 0
+async function refresca() {
+  try { const d = await window.jarvis.lab()
+    if (d && d.ok) { fallos = 0; S = { puestos: d.puestos || {}, notas: Array.isArray(d.notas) ? d.notas : [], diario: Array.isArray(d.diario) ? d.diario : [], puntuacion: Array.isArray(d.puntuacion) ? d.puntuacion : [], dudas: Array.isArray(d.dudas) ? d.dudas : [], chat: Array.isArray(d.chat) ? d.chat : [], limite: d.limite || {}, monitor: d.monitor || null, sims: d.sims || null, actualizado: d.actualizado || '' }; render(); if (!$('msims').hidden) pintaSims() }
+    else if (++fallos > 2) $('sub').textContent = 'Sin datos del equipo ahora mismo (' + ((d && d.error) || 'sin respuesta') + ')'
+  } catch (e) { if (++fallos > 2) $('sub').textContent = 'Sin conexión con el servidor de Jarvis.' }
+}
+refresca(); setInterval(refresca, 4000)
+</script>
+</body>
+</html>

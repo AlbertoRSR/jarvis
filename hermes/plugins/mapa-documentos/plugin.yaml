@@ -1,0 +1,9 @@
+name: mapa-documentos
+version: "1.0"
+description: "Jarvis busca en el mapa de documentos de todos los proyectos y lo mueve en la app Jarvis HUD del PC (vuela hasta un proyecto, carpeta o archivo; abre los chats de Claude Code). Lee ~/.cache/jarvis-docs/indice.json y deja órdenes para la app; sin comandos libres."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - mapa_documentos

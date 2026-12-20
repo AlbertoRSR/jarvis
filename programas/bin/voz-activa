@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""¿Está Tony hablando ahora con Jarvis por voz (widget del PC o del móvil)?
+
+Lo apunta el puente del widget (~/jarvis-hud/server/bridge.py) en ~/.hermes/cache/voz_activa.json
+cada vez que se abre la voz, se le pasa un encargo a Jarvis o Jarvis responde.
+Se considera activa si hubo actividad en los últimos 3 minutos.
+Salida: "VOZ ACTIVA ..." (código 0) o "voz inactiva ..." (código 1).
+"""
+import json
+import sys
+import time
+from pathlib import Path
+
+VENTANA = 180  # segundos
+mark = Path.home() / ".hermes" / "cache" / "voz_activa.json"
+try:
+    d = json.loads(mark.read_text())
+    hace = int(time.time()) - int(d.get("epoch", 0))
+except (OSError, ValueError):
+    print("voz inactiva (no hay registro de voz)")
+    sys.exit(1)
+if 0 <= hace <= VENTANA:
+    print(f"VOZ ACTIVA: última actividad hace {hace} s ({d.get('que', '')}); "
+          f"conversación de voz en Hermes: {d.get('sesion_hermes') or 'desconocida'}")
+    sys.exit(0)
+print(f"voz inactiva (última actividad de voz hace {hace // 60} min)")
+sys.exit(1)

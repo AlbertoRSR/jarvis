@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Piloto rápido de Jarvis (20/12/2026). Para tareas de pantalla EN TIEMPO REAL, donde pensar 10-20 s por paso es
+demasiado: juegos por turnos con reloj, formularios que cambian, esperar a que salga algo y pulsarlo enseguida…
+
+Tony (20/12): «no se da cuenta cuando es su turno y no pulsa nada, o piensa que ha pulsado y no lo ha hecho».
+Causas: (1) la mente grande (Opus) estaba en medio de cada paso: mirar + pensar + pulsar = 10-25 s; (2) esperaba a que
+cambiara la zona equivocada; (3) nadie comprobaba que el clic hubiera entrado.
+
+Cómo funciona (la mente grande PLANEA y SUPERVISA; este programa ACTÚA):
+  1. El PC vigila una zona al instante (sin IA) y avisa en cuanto cambia (o cada `mirar_cada_s` aunque no cambie).
+  2. Captura nítida solo de la región que importa (manos de Windows).
+  3. Un modelo rápido (Sonnet/Haiku, ~1-2 s) lee la imagen con las INSTRUCCIONES del plan y decide: nada, o qué botones pulsar.
+  4. Pulsa y COMPRUEBA: si la pantalla no cambia, lo repite una vez; si sigue igual, lo apunta como «no ha entrado».
+  5. Todo queda en piloto.jsonl: la mente grande lo lee, corrige el plan (se relee en cada vuelta, sin reiniciar) y aprende.
+
+Uso:  piloto-rapido <carpeta>      (en la carpeta: plan.json; para pararlo, crear el archivo PARAR)
+plan.json: {"region": [x0,y0,x1,y1] píxeles de pantalla, "vigilar": [x0,y0,x1,y1] (opcional; por defecto la región),
+            "botones": {"nombre": [x, y], …} píxeles de pantalla, "instrucciones": "qué mirar y qué hacer",
+            "modelo": "claude-sonnet-5-5", "max_min": 30, "mirar_cada_s": 8, "comprobar_ms": 900, "ancho_imagen": 1100}
+"""
+import base64, importlib.util, json, os, subprocess, sys, time, urllib.request
+from pathlib import Path
+
+H = Path.home() / ".hermes"
+D = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+
+
+def mod(n, r):
+    s = importlib.util.spec_from_file_location(n, r); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+
+
+def apunta(**k):
+    k["t"] = time.strftime("%H:%M:%S")
+    with open(D / "piloto.jsonl", "a") as f:
+        f.write(json.dumps(k, ensure_ascii=False) + "\n")
+
+
+class Manos:  # cliente mínimo de las manos de Windows (MCP por HTTP); dirección y clave salen de la configuración, no se muestran
+    def __init__(self):
+        import yaml
+        c = yaml.safe_load(open(H / "config.yaml"))["mcp_servers"]["windows"]
+        self.url, self.h, self.sid, self.n = c["url"], {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", **(c.get("headers") or {})}, None, 0
+
+    def _post(self, cuerpo, plazo=20):
+        h = dict(self.h)
+        if self.sid:
+            h["Mcp-Session-Id"] = self.sid
+        with urllib.request.urlopen(urllib.request.Request(self.url, json.dumps(cuerpo).encode(), h), timeout=plazo) as r:
+            self.sid = r.headers.get("Mcp-Session-Id") or self.sid
+            t = r.read().decode()
+        return json.loads(t[t.find("{"):t.rfind("}") + 1]) if "{" in t else {}
+
+    def _abrir(self):
+        self.sid = None
+        self._post({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "jarvis-piloto", "version": "1"}}})
+        self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def llamar(self, nombre, args):
+        for intento in range(2):
+            try:
+                if not self.sid:
+                    self._abrir()
+                self.n += 1
+                d = self._post({"jsonrpc": "2.0", "id": self.n, "method": "tools/call", "params": {"name": nombre, "arguments": args}})
+                if "result" in d:
+                    return d["result"]
+                self.sid = None
+            except Exception:
+                self.sid = None
+                if intento:
+                    raise
+        return {"isError": True, "content": [{"type": "text", "text": "sin respuesta"}]}
+
+    def captura(self, region):
+        r = self.llamar("Screenshot", {"region": list(region)})
+        for c in r.get("content", []):
+            if c.get("type") == "image":
+                return base64.b64decode(c["data"])
+        raise RuntimeError("la captura no trajo imagen")
+
+    def clic(self, x, y):
+        for intento in range(3):
+            r = self.llamar("Click", {"loc": [int(x), int(y)]})
+            txt = " ".join(c.get("text", "") for c in r.get("content", []) if c.get("type") == "text")
+            if not r.get("isError") and "USER_CONTROL" not in txt.upper():
+                return True, txt[:120]
+            time.sleep(1.2)  # Tony está moviendo el ratón: se espera un poco y se reintenta
+        return False, txt[:160]
+
+
+def huella(png):  # la imagen reducida a 32×18 en gris (para comparar «antes y después» sin IA)
+    p = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-vf", "scale=32:18,format=gray", "-f", "rawvideo", "pipe:1"],
+                       input=png, capture_output=True, timeout=10)
+    return p.stdout
+
+
+def distinta(a, b):
+    if not a or not b or len(a) != len(b):
+        return 1.0
+    return sum(abs(x - y) for x, y in zip(a, b)) / len(a) / 255
+
+
+def recorte(png, caja, region):  # un trozo (píxeles de pantalla) de una captura de la región
+    x0, y0 = caja[0] - region[0], caja[1] - region[1]
+    p = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-vf", f"crop={caja[2]-caja[0]}:{caja[3]-caja[1]}:{x0}:{y0}",
+                        "-f", "image2", "-c:v", "png", "pipe:1"], input=png, capture_output=True, timeout=10)
+    return p.stdout
+
+
+def para_modelo(png, ancho):
+    p = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-vf", f"scale='min({ancho},iw)':-2", "-q:v", "4", "-f", "image2", "-c:v", "mjpeg", "pipe:1"],
+                       input=png, capture_output=True, timeout=10)
+    return p.stdout
+
+
+def decidir(plan, jpg, historial, clave):
+    botones = list((plan.get("botones") or {}).keys())
+    herramienta = {"name": "decidir", "description": "Lo que ves y lo que hay que hacer AHORA.", "input_schema": {"type": "object", "properties": {
+        "veo": {"type": "string", "description": "Lo importante que ves, en 15 palabras como mucho (lo justo para decidir)."},
+        "accion": {"type": "string", "enum": ["nada", "pulsar", "avisar"], "description": "nada = no toca hacer nada ahora; pulsar = pulsa los botones; avisar = algo raro que la mente grande debe ver."},
+        "botones": {"type": "array", "items": {"type": "string", "enum": botones or ["-"]}, "description": "Botones a pulsar, en orden (como mucho 3; vacío si no hay que pulsar)."},
+        "porque": {"type": "string", "description": "Por qué, en una frase corta."}}, "required": ["veo", "accion"]}}
+    sistema = ("Eres los reflejos de Jarvis manejando el PC de Tony en una tarea en tiempo real. Ves una captura de la zona que importa "
+               "y decides AL MOMENTO, sin rodeos, siguiendo las instrucciones de la mente grande de Jarvis. Si no es momento de actuar "
+               "(no es tu turno, está cargando, ya está hecho), accion=nada. Si lo que ves no encaja con las instrucciones, accion=avisar.\n\n"
+               "INSTRUCCIONES DE LA MENTE GRANDE:\n" + str(plan.get("instrucciones") or "")
+               + ("\n\nBOTONES QUE PUEDES PULSAR: " + ", ".join(botones) if botones else ""))
+    esquema = dict(herramienta["input_schema"], additionalProperties=False)  # salida estructurada (Sonnet 5.5 no admite herramienta obligada)
+    esquema["required"] = ["veo", "accion", "botones", "porque"]
+    cuerpo = {"model": plan.get("modelo") or "claude-sonnet-5-5", "max_tokens": 400,
+              "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": esquema}},
+              "system": [{"type": "text", "text": sistema, "cache_control": {"type": "ephemeral"}}],
+              "messages": [{"role": "user", "content": [
+                  {"type": "text", "text": "Lo último que ha pasado (más antiguo primero):\n" + ("\n".join(historial[-8:]) or "(nada aún)")},
+                  {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(jpg).decode()}},
+                  {"type": "text", "text": "¿Qué toca hacer ahora?"}]}]}
+    r = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(cuerpo).encode(), method="POST",
+                               headers={"content-type": "application/json", "x-api-key": clave, "anthropic-version": "2023-06-01"})
+    with urllib.request.urlopen(r, timeout=15) as resp:
+        d = json.load(resp)
+    for b in d.get("content", []):
+        if b.get("type") == "text" and b.get("text", "").strip().startswith("{"):
+            return json.loads(b["text"])
+    return {"veo": "?", "accion": "nada"}
+
+
+def main():
+    if not D or not (D / "plan.json").exists():
+        print(__doc__); return 2
+    refl = mod("refl", Path.home() / "jarvis-hud" / "server" / "reflejos.py")
+    clave = refl._clave()
+    pc = mod("pc", H / "plugins" / "pc-control" / "__init__.py")
+    aa = mod("aa", H / "plugins" / "autoajuste" / "__init__.py")
+    manos = Manos()
+    pant = json.loads(manos.llamar("DisplayInventory", {})["content"][0]["text"])[0]["bounds"]
+    W, Hh = pant["width"], pant["height"]
+    plan = json.loads((D / "plan.json").read_text())
+    t_fin = time.time() + 60 * max(1, min(180, float(plan.get("max_min") or 30)))
+    historial, previa, n, pulsados, fallidos, ultima_nada = [], None, 0, 0, 0, None
+    apunta(evento="empieza", pantalla=[W, Hh])
+    (D / "pid").write_text(str(os.getpid()))
+    try:
+        while time.time() < t_fin and not (D / "PARAR").exists():
+            try:
+                plan = json.loads((D / "plan.json").read_text())  # la mente grande puede corregirlo en marcha
+            except (OSError, ValueError):
+                pass
+            region = [int(v) for v in plan["region"]]
+            vig = [int(v) for v in (plan.get("vigilar") or region)]
+            aa.marca_pc(40)
+            # 1) esperar a que cambie la zona vigilada (lo mira el PC cada ~¼ s, sin IA)
+            t0 = time.time()
+            if previa is not None:
+                pc.handle({"accion": "gestos_juego", "gestos": [{"espera": 200}], "repetir": 80, "fotos": 0,
+                           "max_s": max(2, min(55, float(plan.get("mirar_cada_s") or 8))),
+                           "hasta": {"zona": [vig[0] / W, vig[1] / Hh, vig[2] / W, vig[3] / Hh], "estado": "cambia", "umbral": float(plan.get("umbral") or 0.015), "veces": 1}})
+            if (D / "PARAR").exists():
+                break
+            # 2) captura nítida de la región
+            t1 = time.time()
+            png = manos.captura(region)
+            h_vig = huella(recorte(png, vig, region)) if vig != region else huella(png)
+            h_reg = huella(png) if vig != region else h_vig
+            if ultima_nada is not None and distinta(ultima_nada, h_reg) < 0.004:  # igual que la última vez que no tocaba nada: no se pregunta
+                previa = h_vig; continue
+            # 3) decidir
+            t2 = time.time()
+            try:
+                dec = decidir(plan, para_modelo(png, int(plan.get("ancho_imagen") or 1100)), historial, clave)
+            except Exception as e:
+                apunta(evento="error_modelo", detalle=str(e)[:200]); time.sleep(1); continue
+            t3 = time.time(); n += 1
+            reg = {"veo": dec.get("veo"), "accion": dec.get("accion"), "botones": dec.get("botones") or [], "porque": dec.get("porque"),
+                   "ms": {"espera": int((t1 - t0) * 1000), "captura": int((t2 - t1) * 1000), "decidir": int((t3 - t2) * 1000)}}
+            # 4) pulsar y comprobar que ha entrado
+            if dec.get("accion") == "pulsar" and reg["botones"]:
+                hechos = []
+                for nb in reg["botones"]:
+                    xy = (plan.get("botones") or {}).get(nb)
+                    if not xy:
+                        hechos.append(f"{nb}: no existe"); continue
+                    ok, txt = manos.clic(*xy)
+                    hechos.append(f"{nb}: {'pulsado' if ok else 'NO (' + txt + ')'}")
+                    time.sleep(0.25)
+                time.sleep(max(0.3, float(plan.get("comprobar_ms") or 900) / 1000))
+                antes = h_vig
+                despues = huella(recorte(manos.captura(region), vig, region) if vig != region else manos.captura(region))
+                if distinta(antes, despues) < 0.01:  # nada ha cambiado: el clic no ha entrado → se repite el último una vez
+                    ult = (plan.get("botones") or {}).get(reg["botones"][-1])
+                    if ult:
+                        manos.clic(*ult); time.sleep(0.8)
+                        despues = huella(recorte(manos.captura(region), vig, region) if vig != region else manos.captura(region))
+                    reg["comprobado"] = "entró al repetir" if distinta(antes, despues) >= 0.01 else "NO HA ENTRADO (la pantalla no cambió)"
+                else:
+                    reg["comprobado"] = "entró"
+                reg["hecho"] = hechos; pulsados += 1
+                fallidos += reg["comprobado"].startswith("NO")
+                reg["ms"]["total"] = int((time.time() - t0) * 1000)
+                historial.append(f"{reg['veo']} → pulsé {', '.join(reg['botones'])} ({reg['comprobado']})")
+            else:
+                historial.append(f"{reg['veo']} → {dec.get('accion')}")
+            apunta(**reg)
+            previa = h_vig
+            ultima_nada = h_reg if dec.get("accion") == "nada" else None
+            if dec.get("accion") == "avisar":
+                time.sleep(2)
+    finally:
+        aa.marca_pc(0)
+        apunta(evento="termina", decisiones=n, pulsaciones=pulsados, no_entraron=fallidos)
+        (D / "pid").unlink(missing_ok=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

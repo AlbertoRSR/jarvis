@@ -1,0 +1,10 @@
+[Unit]
+Description=Vigía: registra memoria/procesos para diagnosticar desconexiones de Claude
+[Service]
+ExecStart=%h/jarvis-hud/vigia/vigia.sh
+Restart=always
+RestartSec=10
+MemoryMax=30M
+Nice=10
+[Install]
+WantedBy=default.target

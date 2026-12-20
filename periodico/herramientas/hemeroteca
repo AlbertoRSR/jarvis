@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Lo que ya se ha publicado, para no repetir.
+
+Uso: hemeroteca [días=21]            lista las noticias de las últimas ediciones (fecha, nº, sección, titular, fuentes)
+     hemeroteca buscar <palabras>     busca en TODA la hemeroteca (titulares y resúmenes)
+"""
+import json, sys, pathlib, datetime
+R = pathlib.Path(__file__).resolve().parent.parent / "hemeroteca"
+eds = sorted(R.glob("*/noticias.json"))
+if len(sys.argv) > 2 and sys.argv[1] == "buscar":
+    q = [w.lower() for w in sys.argv[2:]]
+    for j in eds:
+        for n in json.loads(j.read_text())["noticias"]:
+            t = (n["titular"] + " " + n.get("resumen", "")).lower()
+            if all(w in t for w in q):
+                print(f"{j.parent.name} Nº{n['numero']} [{n['seccion']}] {n['titular']}\n   {n.get('resumen','')[:300]}\n   {' '.join(n['fuentes'])}")
+    sys.exit()
+dias = int(sys.argv[1]) if len(sys.argv) > 1 else 21
+lim = (datetime.date.today() - datetime.timedelta(days=dias)).isoformat()
+for j in eds:
+    if j.parent.name < lim: continue
+    print(f"=== {j.parent.name}")
+    for n in json.loads(j.read_text())["noticias"]:
+        print(f"Nº{n['numero']} [{n['seccion']}] {'(sigue) ' if n.get('sigue') else ''}{n['titular']} | {' '.join(n['fuentes'])}")
+if not eds: print("(hemeroteca vacía: es la primera edición)")

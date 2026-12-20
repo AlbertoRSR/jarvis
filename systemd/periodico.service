@@ -1,0 +1,8 @@
+[Unit]
+Description=El Diario de Tony: el redactor (Claude Opus) prepara la edición del día
+
+[Service]
+Type=oneshot
+ExecStart=/home/usuario/proyectos/periodico/herramientas/editar
+TimeoutStartSec=4h
+Nice=5

@@ -1,0 +1,139 @@
+#!/bin/bash
+#avisa de que usa ipcalc
+if [ -z "$(command -v ipcalc)" ]; then
+echo "Este programa usa ipcalc, instalalo"
+exit
+fi
+
+#crea el directorio de trabajo
+if [[ ! -z "$(cd ~/escaner 2>&1)" ]]; then
+mkdir ~/escaner
+fi
+dir=~/escaner/escaner.txt
+
+#Recoge la ip y el rango de hosts
+ip=$(ip -4 -br addr | tail -1 | awk '{print $3}')
+minhost=$(ipcalc "$ip" | awk 'NR==6' | awk '{print $2}')
+maxhost=$(ipcalc "$ip" | awk 'NR==7' | awk '{print $2}')
+red=$(ipcalc "$ip" | awk 'NR==5' | awk '{print $2}')
+#Directorio de redes permitidas
+dirip=~/escaner/ips_permitidas.txt
+dirfil=~/escaner/puertos_filtrados.txt
+if [[ ! -f "$dirip" ]]; then
+	touch "$dirip"
+fi
+if [[ ! -f "$dirfil" ]]; then
+	touch "$dirfil"
+fi
+if [ -z "$1" ]; then
+	echo "NO has puesto ninguna IP. Uso: escaner.sh IP [min] [max]"
+elif [[ "$1" == "-d" ]]; then
+	tred=$(ipcalc "$2" | awk 'NR==5' | awk '{print $2}')
+	if ! grep -q "$tred" "$dirip"; then
+		echo "$tred" >> "$dirip"
+	fi
+else
+	tred=$(ipcalc "$1" | awk 'NR==5' | awk '{print $2}')
+	if grep -q "$tred" "$dirip"; then
+		var=1
+	else
+		var=0
+	fi
+	if (( var )); then
+		if [[ ! -z "$2" && -z "$3" ]]; then
+			res=$(nc -v -z -w 2 -n "$1" "$2" 2>&1)
+			if  echo "$res" | grep -i -q -w "open"; then
+  	                      echo "Puerto $2 ABIERTO"
+			elif echo "$res" | grep -i -q -w "succeeded!"; then
+				echo "Puerto $2 ABIERTO"
+                        elif echo "$res" | grep -i -q "Connection refused"; then
+                              echo "Puerto $2 CERRADO"
+                        elif echo "$res" | grep -i -q "Timed out"; then
+                              echo "Puerto $2 FILTRADO"
+                        else
+                              echo "Puerto $2 DESCONOCIDO"
+                        fi
+		else
+			scn_date=$(date)
+ 			echo "Escaneo del dia $scn_date" >> "$dir"
+			echo "$scn_date" >> "$dirfil"
+			echo "IP escaneada: $1" >> "$dirfil"
+			minprt="${2:-1}"
+			maxprt="${3:-100}"
+			n=${4:-60}
+			for (( i=$minprt; i<=$maxprt; i+=$n)); do
+				nrgi=$(( $i + $n - 1 ))
+				if (( $nrgi <= $maxprt )); then
+					acti=$i
+					for (( j=$acti; j<=$nrgi; j++)); do (
+						res=$(nc -v -z -w 2 -n "$1" "$j" 2>&1)
+						if  echo "$res" | grep -i -q -w "open"; then
+					        	echo "Puerto $j ABIERTO" >> "$dir"
+						elif echo "$res" | grep -i -q -w "succeeded!"; then
+                                			echo "Puerto $j ABIERTO" >> "$dir"
+						elif echo "$res" | grep -i -q "Connection refused"; then
+				        		echo "Puerto $j CERRADO" >> "$dir"
+						elif echo "$res" | grep -i -q "Timed out"; then
+						        echo "Puerto $j FILTRADO" >> "$dir"
+						else
+							echo "Puerto $j DESCONOCIDO" >> "$dir"
+						fi ) &
+					done
+					wait
+				else
+					acti=$i
+					for (( j=$acti; j<=$maxprt; j++)); do (
+						res=$(nc -v -z -w 2 -n "$1" "$j" 2>&1) 
+                                                if  echo "$res" | grep -i -q -w "open"; then
+                                                        echo "Puerto $j ABIERTO" >> "$dir"
+						elif echo "$res" | grep -i -q -w "succeeded!"; then
+                                			echo "Puerto $j ABIERTO" >> "$dir"
+                                                elif echo "$res" | grep -i -q "Connection refused"; then
+                                                        echo "Puerto $j CERRADO" >> "$dir"
+                                                elif echo "$res" | grep -i -q "Timed out"; then
+                                                        echo "Puerto $j FILTRADO" >> "$dir"
+                                                else
+                                                        echo "Puerto $j DESCONOCIDO" >> "$dir"
+                                                fi ) &
+					done
+					wait
+				fi
+				rango=$(( $maxprt - $minprt ))
+				if (( ! $rango == 0 )); then
+					if (( $nrgi <= $maxprt )); then
+						paquete=$(( $i - $minprt + $n  ))
+					else
+						paquete=$(( $maxprt - $minprt + 1 ))
+					fi
+					maxtanda=$(( ($rango + $n - 1) / $n ))
+					nport=$(( $paquete * 100 / ($rango + 1) ))
+					tanda=$(( ($paquete + $n - 1) / $n ))
+					printf "\r Progreso: %d%% | Tanda: %d de %d" "$nport" "$tanda" "$maxtanda"
+				else
+					echo
+				fi
+			done
+			echo
+			echo "--------------------------------------------------------" >> "$dir"
+			echo "-----------------------RESUMEN--------------------------" >> "$dir"
+			echo "$scn_date" >> "$dir"
+			echo "$1" >> "$dir"
+			nrg=$(( $maxprt - $minprt + 1 ))
+			nabi=$(grep -A"$nrg" "$scn_date" "$dir" | grep -c "ABIERTO") 
+			echo "ABIERTOS: $nabi" >> "$dir"
+			grep -A"$nrg" "$scn_date" "$dir" | grep -w "ABIERTO" >> "$dir"
+			nfil=$(grep -A"$nrg" "$scn_date" "$dir" | grep -c "FILTRADO")
+			echo "FILTRADOS: $nfil" >> "$dir"
+			grep -A"$nrg" "$scn_date" "$dir" | grep -w "FILTRADO" >> "$dirfil"
+			ndes=$(grep -A"$nrg" "$scn_date" "$dir" | grep -c "DESCONOCIDO")
+                        echo "DESCONOCIDOS: $ndes" >> "$dir"
+                        grep -A"$nrg" "$scn_date" "$dir" | grep -w "DESCONOCIDO" >> "$dir"
+			echo "#######################################################" >> "$dir"
+			echo "#######################################################" >> "$dirfil"
+		fi
+	elif [[ "$tred" == "$red" ]]; then
+		echo "Esa IP no esta en las redes de IPs permitidas pero es de tu red local"
+	else
+		echo "Esa IP no esta en las redes de IPs permitidas"
+	fi
+fi

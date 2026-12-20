@@ -1,0 +1,18 @@
+# Tareas programadas de Jarvis que van en el crontab de tu usuario (crontab -e). Cópialas solo si usas esa pieza.
+# El instalador cambia /home/usuario por tu carpeta.
+
+# Rutinas de Jarvis a su hora («a las 8 abre esto», modos con fin…). Sin IA.
+* * * * * /usr/bin/python3 /home/usuario/.hermes/plugins/rutinas/motor.py tic >/dev/null 2>&1
+
+# Vigilante de salud: avisa por Telegram si se cae un servicio o un chat se atasca. Sin IA.
+*/10 * * * * /usr/bin/python3 /home/usuario/.local/bin/vigilante-salud.py >/dev/null 2>&1
+
+# Recuerdos: datos estables de tu vida sacados de las conversaciones del día (Claude Sonnet, unos céntimos).
+40 4 * * * cd /home/usuario/.local/share/recuerdos && /home/usuario/.local/share/oido/venv/bin/python datos.py >> datos.log 2>&1
+
+# Oído: el maestro (Sonnet) etiqueta las frases del día y el juez se vuelve a entrenar.
+0 4 * * * HF_HOME=/home/usuario/.local/share/oido/hf nice -n 10 /home/usuario/.local/share/oido/venv/bin/python /home/usuario/.local/share/oido/programa/noche.py >> /home/usuario/proyectos/oido/noche.log 2>&1
+30 7 * * * cd /home/usuario/.local/share/oido/programa && HF_HOME=/home/usuario/.local/share/oido/hf nice -n 10 ../venv/bin/python juez.py entrenar >> /home/usuario/proyectos/oido/juez/suenos.log 2>&1
+
+# Ofertas de tu lista de deseados de juegos (app del PC).
+30 19 * * * /usr/bin/python3 /home/usuario/jarvis-hud/server/juegos.py ofertas >> /home/usuario/.hermes/juegos/ofertas.log 2>&1

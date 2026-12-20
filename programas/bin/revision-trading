@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""revision-trading — prepara los EXPEDIENTES de la revisión semanal del economista (sin IA).
+
+Revisión a ciegas en dos fases:
+  A  (viernes noche): lo que el economista SABÍA cuando decidió — informes sin "Seguimiento", archivos de trabajo,
+     noticias del periodista, panel macro, agenda, sus reglas y lecciones, y cada idea/descarte con su "foto".
+     NADA de resultados ni precios posteriores. El revisor juzga el razonamiento.
+  B  (solo cuando existe la nota de la fase A): qué pasó después — resultado de cada idea (también las de semanas
+     anteriores que se han cerrado esta semana), qué habría pasado con cada descarte, el marcador y el contexto que
+     contaron los informes posteriores. El revisor cruza su nota A con los resultados.
+
+Uso:
+  revision-trading A [--semana AAAA-MM-DD]   (cualquier día de la semana; por defecto la actual)
+  revision-trading B [--semana AAAA-MM-DD]
+  revision-trading estado [--semana AAAA-MM-DD]
+
+Salida: ~/proyectos/trading/revision/<viernes>/{A,B}/ (expediente.md + copias). La nota del revisor de la fase A
+se espera en A/nota-A.md; la de la fase B en B/nota-B.md.
+"""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import sys
+
+BASE = "/home/usuario/proyectos/trading"
+DATOS = os.environ.get("MERCADO_DATOS") or os.path.join(BASE, "datos")
+REV = os.environ.get("REVISION_DIR") or os.path.join(BASE, "revision")
+SOUL_ECONOMISTA = "/home/usuario/.hermes/profiles/economista/SOUL.md"
+MAX_NOTICIAS = 60_000  # caracteres por archivo del periodista (para no disparar el coste del revisor)
+
+
+def leer(ruta):
+    try:
+        return open(ruta, encoding="utf-8").read()
+    except OSError:
+        return None
+
+
+def jsonl(ruta):
+    out = []
+    for l in (leer(ruta) or "").splitlines():
+        try:
+            out.append(json.loads(l))
+        except ValueError:
+            pass
+    return out
+
+
+def semana(fecha):
+    lunes = fecha - dt.timedelta(days=fecha.weekday())
+    return lunes, lunes + dt.timedelta(days=4)
+
+
+def dias(lunes):
+    return [(lunes + dt.timedelta(days=k)).isoformat() for k in range(5)]
+
+
+def quitar_secciones(md, patron=r"seguimiento"):
+    """Quita las secciones cuyo título contenga `patron` (hasta el siguiente título del mismo nivel o superior):
+    hablan de cómo van ideas anteriores, es decir, de resultados."""
+    out, saltando, nivel = [], False, 0
+    for l in md.splitlines():
+        m = re.match(r"^(#{1,6})\s+(.*)", l)
+        if m:
+            n = len(m.group(1))
+            if saltando and n <= nivel:
+                saltando = False
+            if not saltando and re.search(patron, m.group(2), re.I):
+                saltando, nivel = True, n
+                out.append(l)
+                out.append("[sección quitada en el expediente A: habla de resultados de ideas anteriores]")
+                continue
+        if not saltando:
+            out.append(l)
+    return "\n".join(out)
+
+
+# Frases que cuentan cómo van ideas anteriores fuera de la sección de seguimiento (p. ej. «la condicionada del 12-nov
+# ya está activa y con buen avance»): se quitan del expediente A para que el revisor no vea resultados.
+PISTAS = re.compile(r"\bactivad[ao]s?\b|\bya est[áa] activa|\best[áa] activa\b|\bse activ[óo]\b|"
+                    r"\bbuen avance\b|\bavanza bien\b|\btoc[óo] (el |su )?objetivo|"
+                    r"\binvalidad[ao]s?\b|\bcaducad[ao]s?\b|\bsalt[óo] (el |la |su )?(stop|invalidaci)", re.I)
+
+
+def quitar_pistas(md):
+    """Quita, frase a frase, las que hablan del estado de ideas anteriores; deja el resto de la línea."""
+    out = []
+    for l in md.splitlines():
+        if not PISTAS.search(l):
+            out.append(l); continue
+        partes = re.split(r"(?<=[.;])\s+| — | -- ", l)
+        quedan = [x for x in partes if not PISTAS.search(x)]
+        pre = re.match(r"^\s*(?:[-*]|\d+\.)\s+", l)
+        txt = " ".join(quedan).strip()
+        if pre and not txt.startswith(pre.group(0).strip()):
+            txt = pre.group(0) + txt
+        out.append((txt + " " if txt.strip(" -*") else (pre.group(0) if pre else "")) +
+                   "[quitado en el expediente A: cómo iba una idea anterior]")
+    return "\n".join(out)
+
+
+def copiar(texto, destino):
+    os.makedirs(os.path.dirname(destino), exist_ok=True)
+    with open(destino, "w", encoding="utf-8") as f:
+        f.write(texto)
+
+
+def fmt(x):
+    if isinstance(x, float):  # sin notación científica (antes 73562 salía «7.356e+04»)
+        a = abs(x)
+        d = 0 if (a >= 10000 or a == 0) else 2 if a >= 10 else 4 if a >= 0.1 else 6
+        return f"{x:,.{d}f}".replace(",", " ")
+    return str(x)
+
+
+def foto_txt(f):
+    if not f:
+        return "(sin foto)"
+    claves = ["precio", "fecha_dato", "var_dia_%", "var_1sem_%", "var_1mes_%", "sma20", "sma50", "sma200", "rsi14",
+              "atr14", "atr_%", "volumen_vs_media20"]
+    L = [" · ".join(f"{k} {fmt(f[k])}" for k in claves if f.get(k) is not None)]
+    for k in ("soportes", "resistencias"):
+        if f.get(k):
+            L.append(f"{k}: " + "; ".join(f"{fmt(x['nivel'])} ({x['toques']} toques)" for x in f[k]))
+    for k in ("proximos_resultados", "analistas", "fundamentales"):
+        if f.get(k):
+            L.append(f"{k}: {json.dumps(f[k], ensure_ascii=False)}")
+    for marco, t in (f.get("tecnico") or {}).items():  # técnico de varios marcos (ideas desde el 23/11)
+        if marco == "confluencias":
+            if t:
+                L.append("confluencias: " + " | ".join(f"{fmt(z['nivel'])} ({', '.join(z['fuentes'])})" for z in t))
+            continue
+        e = t.get("ema") or {}
+        partes = [f"vela {t.get('ultima_cerrada')} cierre {fmt(t.get('cierre'))}",
+                  "EMA9/21/50/200 " + "/".join(fmt(e.get(k, e.get(int(k)))) for k in ("9", "21", "50", "200")),
+                  f"RSI {fmt(t.get('rsi'))}", f"estoc K/D {fmt(t.get('estoc_k'))}/{fmt(t.get('estoc_d'))}",
+                  f"MACD {fmt(t.get('macd'))} señal {fmt(t.get('macd_senal'))}"]
+        if t.get("bollinger"):
+            b_ = t["bollinger"]
+            partes.append(f"Bollinger {fmt(b_['inf'])}–{fmt(b_['sup'])} (anchura pct {fmt(b_.get('anchura_percentil'))})")
+        if t.get("fibo"):
+            partes.append(f"Fibo tramo {t['fibo']['tramo']} {fmt(t['fibo']['desde_precio'])}→{fmt(t['fibo']['hasta_precio'])}")
+        if t.get("perfil"):
+            partes.append(f"POC {fmt(t['perfil']['poc'])}")
+        for k, nom in (("divergencias", "diverg."), ("patrones", "velas"), ("figuras", "figuras")):
+            if t.get(k):
+                partes.append(f"{nom}: " + "; ".join(t[k]))
+        L.append(f"técnico {marco}: " + " · ".join(partes))
+    if f.get("tecnico_error"):
+        L.append(f"técnico: no disponible ({f['tecnico_error']})")
+    return "\n  ".join(L)
+
+
+def idea_txt(i):
+    L = [f"### {i['id']} — {i['simbolo']} ({i.get('nombre', '')})",
+         f"- Sección {i['seccion']} · {i['direccion']} · prob {i['prob']:g}% · registrada {i.get('registrada_utc', i['fecha'])} (UTC)",
+         f"- Precio al registrar {fmt(i['precio_ref'])} (dato del {i.get('fecha_precio_ref')}) · objetivo {fmt(i['objetivo'])} · "
+         f"invalidación {fmt(i['invalidacion'])} · R/B 1:{i.get('rb')} · plazo hasta {i['hasta']}"]
+    if i.get("condicion") and i["condicion"].get("tipo") == "compuesta":
+        L.append(f"- CONDICIONADA (indicadores/marcos): {cargar_mercado().texto_condicion(i)}. Solo vale cuando todas las partes "
+                 "se cumplen a la vez con velas cerradas posteriores al registro; R/B medido desde la entrada prevista")
+    elif i.get("condicion"):
+        c = i["condicion"]
+        L.append(f"- CONDICIONADA: solo vale si un cierre diario queda {'por encima' if c['tipo'] == 'cierre-sobre' else 'por debajo'} "
+                 f"de {fmt(c['nivel'])} antes del {c['activa_hasta']} (R/B medido desde ese nivel)")
+    L += [f"- Catalizador: {i.get('catalizador')}", f"- Resumen: {i.get('resumen')}", f"- Foto de los datos que veía:\n  {foto_txt(i.get('foto'))}"]
+    return "\n".join(L)
+
+
+def descarte_txt(d):
+    extra = " · ".join(f"{k} {fmt(d[k])}" for k in ("objetivo", "invalidacion", "prob") if k in d)
+    return (f"### {d['id']} — {d['simbolo']} (descartada)\n- Dirección considerada {d.get('direccion_considerada')} · "
+            f"sección {d.get('seccion_considerada') or '—'}" + (f" · {extra}" if extra else "") +
+            f" · precio {fmt(d['precio_ref'])} (dato del {d.get('fecha_precio_ref')})\n- Motivo: {d.get('motivo')}\n"
+            f"- Foto:\n  {foto_txt(d.get('foto'))}")
+
+
+def carpeta(viernes):
+    return os.path.join(REV, viernes)
+
+
+# ---------------------------------------------------------------- fase A
+
+def fase_a(lunes, viernes):
+    D = dias(lunes)
+    dest = os.path.join(carpeta(viernes), "A")
+    if os.path.exists(os.path.join(dest, "nota-A.md")):
+        sys.exit(f"La fase A de la semana {viernes} ya tiene nota del revisor: no se rehace el expediente.")
+    shutil.rmtree(dest, ignore_errors=True)
+    os.makedirs(dest)
+    ideas = [i for i in jsonl(os.path.join(DATOS, "ideas.jsonl")) if i["fecha"] in D]
+    descartes = [d for d in jsonl(os.path.join(DATOS, "descartes.jsonl")) if d["fecha"] in D]
+    archivos = []
+    for d in D:
+        for origen, nombre, limpiar in ((f"{BASE}/informes/{d}.md", f"dias/{d}/informe.md", True),
+                                        (f"{BASE}/informes/{d}-telegram.txt", f"dias/{d}/telegram.txt", True),
+                                        (f"{BASE}/trabajo/{d}.md", f"dias/{d}/trabajo.md", True),
+                                        (f"{DATOS}/macro/{d}.txt", f"dias/{d}/macro.txt", False)):
+            t = leer(origen)
+            if t is not None:
+                if limpiar and nombre.endswith("telegram.txt"):
+                    t = re.sub(r"(?m)^📌 Seguimiento:.*$", "📌 Seguimiento: [quitado en el expediente A]", t)
+                    t = quitar_pistas(t)
+                elif limpiar:
+                    t = quitar_pistas(quitar_secciones(t))
+                copiar(t, os.path.join(dest, nombre)); archivos.append(nombre)
+        for r in range(1, 4):
+            t = leer(f"{BASE}/periodista/{d}-r{r}.md")
+            if t is not None:
+                if len(t) > MAX_NOTICIAS:
+                    t = t[:MAX_NOTICIAS] + "\n\n[recortado por longitud]"
+                copiar(t, os.path.join(dest, f"dias/{d}/periodista-r{r}.md")); archivos.append(f"dias/{d}/periodista-r{r}.md")
+    t = leer(f"{BASE}/agenda/semana-{lunes.isoformat()}.md")
+    if t is not None:
+        copiar(t, os.path.join(dest, "agenda-semana.md")); archivos.append("agenda-semana.md")
+    # reglas y lecciones VIGENTES CADA DÍA (foto que guarda a las 7:30 el programa que crea la tarea del informe):
+    # se juzga cada día con sus reglas, no con las de hoy. Si un día no tiene foto, se usan las actuales y se avisa.
+    sin_foto = []
+    for d in D:
+        if not os.path.exists(f"{BASE}/informes/{d}.md"):
+            continue
+        for tipo, nombre in (("economista", "reglas-del-economista.md"), ("lecciones", "lecciones.md")):
+            t = leer(f"{DATOS}/reglas/{d}-{tipo}.md")
+            if t is None:
+                t = leer(SOUL_ECONOMISTA if tipo == "economista" else f"{BASE}/lecciones.md")
+                sin_foto.append(d)
+            if t is not None:
+                copiar(t, os.path.join(dest, f"dias/{d}/{nombre}")); archivos.append(f"dias/{d}/{nombre}")
+    t = leer(f"{BASE}/preferencias.md")
+    if t is not None:
+        copiar(t, os.path.join(dest, "preferencias-del-dueno.md")); archivos.append("preferencias-del-dueno.md")
+
+    L = [f"# Expediente A — semana del {lunes.isoformat()} al {viernes}",
+         "", "Lo que el economista sabía al decidir. **Sin resultados.** Juzga cada decisión SOLO con esto.",
+         f"Generado {dt.datetime.now():%Y-%m-%d %H:%M}.", "",
+         f"## Resumen: {len(ideas)} ideas registradas · {len(descartes)} descartes · {len(set(i['fecha'] for i in ideas) | set(d['fecha'] for d in descartes))} días con actividad",
+         "", "## Ideas registradas (con la foto de los datos que veía)", ""]
+    L += [idea_txt(i) + "\n" for i in ideas] or ["(ninguna)", ""]
+    L += ["## Descartes", ""] + ([descarte_txt(d) + "\n" for d in descartes] or ["(ninguno)", ""])
+    L += ["## Archivos de esta carpeta (léelos según los necesites)", ""] + [f"- `{a}`" for a in archivos]
+    if sin_foto:
+        L += ["", f"⚠️ Sin foto de las reglas de {', '.join(sorted(set(sin_foto)))}: se han usado las actuales (pueden incluir normas posteriores)."]
+    L += ["", "**Cada día se juzga con SUS reglas y lecciones** (`dias/<día>/reglas-del-economista.md` y `lecciones.md`): "
+          "no le pidas al economista normas que se añadieron después."]
+    dias_sin = [d for d in D if not os.path.exists(os.path.join(dest, f"dias/{d}/informe.md"))]
+    if dias_sin:
+        L += ["", f"Días sin informe: {', '.join(dias_sin)} (festivo, fallo o aún no había sistema)."]
+    copiar("\n".join(L) + "\n", os.path.join(dest, "expediente.md"))
+    print(f"EXPEDIENTE A listo: {dest}/expediente.md · {len(ideas)} ideas, {len(descartes)} descartes, {len(archivos)} archivos")
+
+
+# ---------------------------------------------------------------- fase B
+
+def cargar_mercado():
+    l = importlib.machinery.SourceFileLoader("mercado_mod", "/home/usuario/.local/bin/mercado")
+    s = importlib.util.spec_from_loader("mercado_mod", l)
+    m = importlib.util.module_from_spec(s)
+    l.exec_module(m)
+    return m
+
+
+def fase_b(lunes, viernes):
+    D = dias(lunes)
+    base = carpeta(viernes)
+    if not os.path.exists(os.path.join(base, "A", "nota-A.md")):
+        sys.exit(f"Falta la nota de la fase A ({base}/A/nota-A.md): el expediente B no se crea hasta que la fase A termine.")
+    dest = os.path.join(base, "B")
+    shutil.rmtree(dest, ignore_errors=True)
+    os.makedirs(dest)
+    m = cargar_mercado()
+    todas = jsonl(os.path.join(DATOS, "ideas.jsonl"))
+    L = [f"# Expediente B — semana del {lunes.isoformat()} al {viernes}", "",
+         "Qué pasó después. Cruza cada resultado con lo que escribiste en `../A/nota-A.md`.",
+         m.AVISO_TEORICO, f"Generado {dt.datetime.now():%Y-%m-%d %H:%M}.", ""]
+
+    def bloque(i):
+        try:
+            e = m.evaluar(i)
+        except Exception as ex:  # noqa: BLE001
+            return f"### {i['id']}\n- Sin datos para evaluar ({ex})\n"
+        r = [f"### {i['id']} — {i['simbolo']} {i['direccion']} {i['prob']:g}% ({i['seccion']})",
+             f"- Estado: **{e['estado']}**" + (f" el {e['fecha']}" if e.get("fecha") else "")
+             + (f" · {e['R']:.2f} R" if e["estado"] not in m.NO_CUENTAN else " · no cuenta"),
+             f"- Entrada teórica {fmt(e.get('entrada')) if e.get('entrada') else '— (no hubo entrada)'} · precio ahora {fmt(e.get('actual'))} · máximo a favor {e.get('mfe_R', 0):.2f} R · "
+             f"máximo en contra {e.get('mae_R', 0):.2f} R" + (" · tocó objetivo e invalidación el mismo día" if e.get("ambos_mismo_dia") else ""),
+             f"- Azar (mismas distancias, sin tendencia): {100 * m.azar(i):.0f}% de tocar antes el objetivo"]
+        if e.get("activada"):
+            r.append(f"- Condición cumplida con el cierre del {e['activada']}")
+        if e.get("nota"):
+            r.append(f"- Nota: {e['nota']}")
+        try:  # camino del precio dentro del plazo (cierres diarios), para distinguir mala suerte de error
+            f = [x for x in m.velas_de(i["simbolo"]) if i["fecha"] <= x["fecha"] <= min(i["hasta"], D[-1] if e["estado"] in m.VIVAS else i["hasta"])]
+            if f:
+                r.append("- Cierres: " + " · ".join(f"{x['fecha'][5:]} {fmt(x['c'])}" for x in f[:25]))
+        except Exception:  # noqa: BLE001
+            pass
+        return "\n".join(r) + "\n"
+
+    semana_ideas = [i for i in todas if i["fecha"] in D]
+    previas = []
+    for i in todas:
+        if i["fecha"] < D[0]:
+            try:
+                e = m.evaluar(i)
+            except Exception:  # noqa: BLE001
+                continue
+            if e.get("fecha") and D[0] <= e["fecha"] <= D[-1]:
+                previas.append(i)
+    L += ["## Ideas de esta semana", ""] + ([bloque(i) for i in semana_ideas] or ["(ninguna)", ""])
+    L += ["## Ideas de semanas anteriores que se han cerrado esta semana", "",
+          "(Su nota A está en la carpeta `revision/<viernes de su semana>/A/nota-A.md`.)", ""]
+    L += [bloque(i) for i in previas] or ["(ninguna)", ""]
+    L += ["## Descartes de esta semana: qué habría pasado", ""]
+    des = [d for d in jsonl(os.path.join(DATOS, "descartes.jsonl")) if d["fecha"] in D]
+    for d in des:
+        try:
+            r = m.evaluar_descarte(d)
+        except Exception as ex:  # noqa: BLE001
+            r = {"error": str(ex)[:120]}
+        atr = (d.get("foto") or {}).get("atr_%")
+        L.append(f"- {d['id']} ({d.get('direccion_considerada')}): " + (", ".join(f"{k} {fmt(v)}" for k, v in r.items()) or "aún sin sesiones posteriores")
+                 + (f" · ATR del día {atr:.1f}%" if atr else "") + f" · motivo del descarte: {d.get('motivo', '')[:160]}")
+    if not des:
+        L.append("(ninguno)")
+    mk = leer(f"{BASE}/marcador/{viernes}.txt")
+    L += ["", "## Marcador de la semana", "", mk.strip() if mk else "(el marcador de este viernes aún no existe)"]
+    # lo que contaron los informes posteriores (contexto de qué pasó en el mercado)
+    sig_lunes = (lunes + dt.timedelta(days=7)).isoformat()
+    L += ["", "## Contexto de mercado contado por los informes de la semana (qué pasó)", ""]
+    for d in D[1:] + [sig_lunes]:
+        t = leer(f"{BASE}/informes/{d}.md")
+        if t:
+            m_ctx = re.search(r"^## Contexto.*?(?=^## )", t, re.S | re.M)
+            m_seg = re.search(r"^## Seguimiento.*?(?=^## )", t, re.S | re.M)
+            L += [f"### {d}", (m_ctx.group(0).strip() if m_ctx else "(sin sección de contexto)"),
+                  (m_seg.group(0).strip() if m_seg else ""), ""]
+    copiar("\n".join(L) + "\n", os.path.join(dest, "expediente.md"))
+    print(f"EXPEDIENTE B listo: {dest}/expediente.md · {len(semana_ideas)} ideas de la semana, {len(previas)} anteriores cerradas, {len(des)} descartes")
+
+
+def estado(lunes, viernes):
+    b = carpeta(viernes)
+    for f in ("A/expediente.md", "A/nota-A.md", "B/expediente.md", "B/nota-B.md", "informe.md"):
+        print(f"{'✅' if os.path.exists(os.path.join(b, f)) else '—'} {f}")
+
+
+def main(argv):
+    if len(argv) < 2 or argv[1] not in ("A", "B", "estado"):
+        print(__doc__); return 2
+    f = dt.date.today()
+    if "--semana" in argv:
+        f = dt.date.fromisoformat(argv[argv.index("--semana") + 1])
+    lunes, viernes = semana(f)
+    {"A": fase_a, "B": fase_b, "estado": estado}[argv[1]](lunes, viernes.isoformat())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>{{TITULO}}</title>
+<style>
+
+  /* ============================================================
+     PLANTILLA — resúmenes de vídeo en PDF
+     Estilo: editorial sobrio (informe / revista de divulgación).
+     Sin recursos externos: solo fuentes del sistema.
+     ============================================================ */
+
+  :root{
+    --serif: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino,
+             "DejaVu Serif", "Noto Serif", "Liberation Serif", serif;
+    --sans: "Helvetica Neue", Helvetica, Arial, "Segoe UI",
+            "DejaVu Sans", "Liberation Sans", sans-serif;
+
+    --ink:        #1c1b1a;   /* texto principal */
+    --ink-soft:   #52483f;   /* texto secundario / leyendas */
+    --ink-faint:  #8a7f72;   /* detalles muy discretos */
+    --paper:      #fbf9f4;   /* fondo de página */
+    --paper-raised: #f1ebdf; /* tarjetas, cabeceras de tabla */
+    --line:       #d9cfbd;   /* líneas finas */
+    --accent:     #2d5d5e;   /* petróleo — números, enlaces, acentos */
+    --accent-ink: #1f4344;   /* variante más oscura del acento */
+    --aviso-bg:   #f7ecd8;
+    --aviso-border: #b9893f;
+    --aviso-ink:  #5c4a28;
+  }
+
+  * { box-sizing: border-box; }
+
+  html{
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color-adjust: exact;
+  }
+
+  @page{
+    size: A4;
+    margin: 26mm 24mm 20mm 24mm;
+    @bottom-center{
+      content: counter(page);
+      font-family: Helvetica, Arial, "DejaVu Sans", sans-serif;
+      font-size: 9pt;
+      color: #8a7f72;
+    }
+  }
+  /* la portada no lleva número de página */
+  @page :first{
+    @bottom-center{ content: ""; }
+  }
+
+  body{
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 11pt;
+    line-height: 1.6;
+    orphans: 3;
+    widows: 3;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* -----------------------------------------------------------
+     PORTADA
+     ----------------------------------------------------------- */
+  header.portada{
+    break-after: page;
+    min-height: 246mm;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 10mm 8mm;
+  }
+
+  .portada-marco{
+    width: 100%;
+    max-width: 140mm;
+    border-top: 1pt solid var(--ink);
+    border-bottom: 1pt solid var(--ink);
+    padding: 14mm 6mm;
+  }
+
+  p.portada-kicker{
+    margin: 0 0 6mm 0;
+    font-family: var(--sans);
+    font-size: 9.5pt;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+    font-weight: bold;
+  }
+
+  h1.portada-titulo{
+    margin: 0 0 8mm 0;
+    font-family: var(--serif);
+    font-size: 27pt;
+    line-height: 1.25;
+    font-weight: bold;
+    color: var(--ink);
+  }
+
+  p.portada-subtitulo{
+    margin: 0 auto 12mm auto;
+    font-family: var(--sans);
+    font-size: 11pt;
+    color: var(--ink-soft);
+    letter-spacing: 0.01em;
+  }
+
+  .portada-icono{
+    margin: 2mm auto 10mm auto;
+    color: var(--accent);
+  }
+
+  .portada-indice{
+    display: flex;
+    justify-content: center;
+    gap: 10mm;
+    font-family: var(--sans);
+    font-size: 9pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  .portada-indice span::before{
+    content: "— ";
+    color: var(--accent);
+  }
+
+  /* -----------------------------------------------------------
+     SECCIONES PRINCIPALES (guía / resumen)
+     ----------------------------------------------------------- */
+  section.guia,
+  section.explicado,
+  section.resumen{
+    break-before: page;
+  }
+
+  h1.doc-titulo{
+    font-family: var(--sans);
+    font-size: 17pt;
+    font-weight: bold;
+    color: var(--ink);
+    margin: 0 0 10mm 0;
+    padding-bottom: 4mm;
+    border-bottom: 1.4pt solid var(--ink);
+    break-after: avoid;
+    position: relative;
+  }
+  h1.doc-titulo::before{
+    display: block;
+    font-family: var(--sans);
+    font-size: 9pt;
+    letter-spacing: 0.22em;
+    font-weight: bold;
+    color: var(--accent);
+    margin-bottom: 3mm;
+  }
+  section.guia h1.doc-titulo::before{ content: "PARTE I · PARA HOJEAR"; }
+  section.resumen h1.doc-titulo::before{ content: "PARTE II · PARA LEER"; }
+  section.explicado h1.doc-titulo::before{ content: "PARTE II · PARA ENTENDER"; }
+  section.explicado ~ section.resumen h1.doc-titulo::before{ content: "PARTE III · PARA LEER EN DETALLE"; }
+
+  p.nota-voz{
+    font-family: var(--sans);
+    font-size: 9pt;
+    color: var(--ink-soft);
+    margin: -6mm 0 8mm 0;
+  }
+
+  p.de-que-trata{
+    font-family: var(--serif);
+    font-size: 11.5pt;
+    font-style: italic;
+    color: var(--ink-soft);
+    background: var(--paper-raised);
+    border-left: 3pt solid var(--accent);
+    padding: 4mm 6mm;
+    margin: 0 0 8mm 0;
+    break-inside: avoid;
+  }
+  p.de-que-trata strong{ font-style: normal; color: var(--ink); }
+
+  /* bloques de la guía de lectura: fichas escaneables */
+  div.bloque-guia{
+    break-inside: avoid;
+    margin: 0 0 5mm 0;
+    padding: 3.5mm 5mm;
+    border-left: 2.5pt solid var(--line);
+    background: transparent;
+  }
+  div.bloque-guia:nth-of-type(odd){
+    background: var(--paper-raised);
+    border-left-color: var(--accent);
+  }
+  p.bloque-titulo{
+    margin: 0 0 1.5mm 0;
+    font-family: var(--sans);
+    font-size: 10.3pt;
+    color: var(--ink);
+  }
+  p.bloque-titulo strong{ font-weight: bold; }
+  div.bloque-guia > p:not(.bloque-titulo){
+    margin: 0;
+    font-size: 10pt;
+    color: var(--ink-soft);
+  }
+
+  /* apartados numerados del resumen detallado */
+  h2.apartado{
+    font-family: var(--sans);
+    font-size: 14pt;
+    font-weight: bold;
+    color: var(--ink);
+    margin: 13mm 0 5mm 0;
+    padding-top: 4mm;
+    border-top: 0.8pt solid var(--line);
+    break-after: avoid;
+  }
+  h2.apartado:first-of-type{ margin-top: 0; border-top: none; padding-top: 0; }
+
+  h3.subapartado{
+    font-family: var(--sans);
+    font-size: 11.5pt;
+    font-weight: bold;
+    color: var(--accent-ink);
+    margin: 8mm 0 3mm 0;
+    break-after: avoid;
+  }
+
+  /* anexos finales: Personas clave / Cronología / Glosario */
+  h2.anexo{
+    font-family: var(--sans);
+    font-size: 13pt;
+    font-weight: bold;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+    text-align: center;
+    margin: 16mm 0 6mm 0;
+    padding: 2.5mm 0;
+    border-top: 0.8pt solid var(--ink);
+    border-bottom: 0.8pt solid var(--ink);
+    break-after: avoid;
+  }
+
+  /* -----------------------------------------------------------
+     ELEMENTOS DE TEXTO COMUNES
+     ----------------------------------------------------------- */
+  p{ margin: 0 0 4mm 0; }
+  ul, ol{ margin: 0 0 4mm 0; padding-left: 5.5mm; }
+  li{ margin: 0 0 1.8mm 0; }
+  strong{ font-weight: bold; color: var(--ink); }
+  em{ font-style: italic; }
+
+  a.ref{
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 0.7pt solid var(--accent);
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  span.tiempo{
+    display: inline-block;
+    font-family: var(--sans);
+    font-size: 8.3pt;
+    font-weight: bold;
+    letter-spacing: 0.02em;
+    color: var(--accent-ink);
+    background: var(--paper-raised);
+    border: 0.6pt solid var(--line);
+    border-radius: 2.5pt;
+    padding: 0.3mm 1.6mm;
+  }
+
+  span.pantalla{
+    font-style: italic;
+    color: var(--ink-faint);
+    font-size: 0.96em;
+  }
+  span.pantalla::before{ content: "(" ; font-style: normal; }
+  span.pantalla::after{ content: ")" ; font-style: normal; }
+
+  /* avisos: "dato a verificar" — discretos, no alarmistas */
+  div.aviso, blockquote.aviso{
+    break-inside: avoid;
+    margin: 0 0 4.5mm 0;
+    padding: 3mm 5mm;
+    background: var(--aviso-bg);
+    border-left: 2.5pt solid var(--aviso-border);
+    color: var(--aviso-ink);
+    font-size: 9.8pt;
+    font-style: normal;
+  }
+  li.aviso{
+    break-inside: avoid;
+    background: var(--aviso-bg);
+    border-left: 2.5pt solid var(--aviso-border);
+    color: var(--aviso-ink);
+    padding: 1.5mm 3mm;
+    margin-left: -3mm;
+    list-style: none;
+    font-size: 9.8pt;
+  }
+
+  blockquote{
+    margin: 0 0 4.5mm 0;
+    padding: 2mm 0 2mm 6mm;
+    border-left: 2.5pt solid var(--line);
+    font-style: italic;
+    color: var(--ink-soft);
+  }
+
+  table{
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0 0 5mm 0;
+    font-size: 9.8pt;
+    break-inside: avoid;
+  }
+  thead{ display: table-header-group; }
+  tr{ break-inside: avoid; }
+  th{
+    text-align: left;
+    font-family: var(--sans);
+    font-size: 8.8pt;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--paper);
+    background: var(--accent-ink);
+    padding: 2.2mm 3mm;
+  }
+  td{
+    padding: 2mm 3mm;
+    border-bottom: 0.6pt solid var(--line);
+    vertical-align: top;
+  }
+  tbody tr:nth-child(even){ background: var(--paper-raised); }
+
+
+  /* --- Añadido para listas de varios vídeos (mantenimiento) --- */
+  h2.video-titulo{
+    font-family: var(--sans); font-size: 14pt; font-weight: bold; color: var(--accent);
+    margin: 12mm 0 1mm 0; padding-top: 3mm; border-top: 0.8pt solid var(--accent);
+    break-after: avoid;
+  }
+  p.video-datos{
+    font-family: var(--sans); font-size: 8.5pt; color: var(--ink-faint);
+    margin: 0 0 6mm 0; break-after: avoid;
+  }
+  section.resumen div.video + div.video{ break-before: page; }
+  section.resumen div.video:first-of-type h2.video-titulo,
+  section.guia div.video:first-of-type h2.video-titulo{ margin-top: 0; }
+  p.video-datos a{ color: inherit; text-decoration: none; }
+  div.aviso-falta{
+    font-family: var(--sans); font-size: 10pt; color: var(--ink-soft);
+    border: 0.8pt dashed var(--ink-faint); padding: 4mm 6mm; margin: 4mm 0;
+  }
+</style>
+</head>
+<body>
+
+<header class="portada">
+  <div class="portada-marco">
+    <p class="portada-kicker">{{TIPO}}</p>
+    <h1 class="portada-titulo">{{TITULO}}</h1>
+    <p class="portada-subtitulo">{{SUBTITULO}}</p>
+    <div class="portada-icono" aria-hidden="true">
+      <svg width="62" height="62" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="60" cy="60" r="47" fill="none" stroke="currentColor" stroke-width="2.4"/>
+        <path d="M49 40 L85 60 L49 80 Z" fill="currentColor"/>
+      </svg>
+    </div>
+    <div class="portada-indice">
+      <span>Guía de lectura</span>
+      {{INDICE_EXPLICADO}}
+      <span>Resumen detallado</span>
+    </div>
+  </div>
+</header>
+
+<section class="guia">
+{{GUIA}}
+</section>
+
+{{EXPLICADO}}
+
+<section class="resumen">
+{{RESUMEN}}
+</section>
+
+</body>
+</html>

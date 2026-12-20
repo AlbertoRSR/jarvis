@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""explorador — buscador de candidatas para el economista (sin IA, sin gasto).
+
+Recorre cada mañana un universo amplio (acciones y ETF de EE. UU. líquidos vía Alpaca y las 50 cripto con más
+volumen de Binance) y devuelve las que tienen mejor «dibujo» técnico para el listón del economista: soporte o
+resistencia reales con varios toques, invalidación al otro lado con margen, objetivo en el siguiente nivel real y
+riesgo/beneficio calculado. También propone candidatas para condicionadas (rupturas y pérdidas de nivel cercanas).
+
+No decide nada ni da probabilidades: eso es del economista. Reutiliza los cálculos de `mercado` (niveles, ATR, RSI).
+Europa no entra (la fuente europea da ~15-20 consultas al día).
+
+Uso:  explorador [--n 12] [--json]        (guarda siempre ~/proyectos/trading/datos/explorador/AAAA-MM-DD.json)
+Creado el 9/12/2026 (propuesta B aprobada por Tony)."""
+import datetime as dt
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+
+_ld = importlib.machinery.SourceFileLoader("mercado", os.path.expanduser("~/.local/bin/mercado"))
+_sp = importlib.util.spec_from_loader("mercado", _ld)
+M = importlib.util.module_from_spec(_sp)
+_ld.exec_module(M)
+
+SALIDA = os.path.join(M.DATOS, "explorador")
+LIQUIDEZ_MIN = 5e6         # $ negociados al día (media 20 sesiones): el filtro del economista (Tony, 9/12: también medianas y pequeñas)
+PRECIO_MIN = 5.0
+CAP_MIN, CAP_RIESGO = 500, 2000   # M$ (listón del economista: < 500 fuera; 500-2.000 «⚠️ riesgo alto»)
+RB_MIN = M.RB_MIN          # el mismo listón que exige `mercado registrar`
+INV_MIN_ATR = 0.75         # distancia mínima de la invalidación al precio (SEMANA/MES)
+MARGEN_NIVEL_ATR = 0.5     # la invalidación, al menos 0,5 ATR al otro lado del nivel
+OBJ_MAX_ATR = 5.0          # objetivo alcanzable en ≤ 1 mes (aprox.)
+RUPTURA_MAX_ATR = 1.0      # una condicionada solo si el nivel está a ≤ 1 ATR
+EXCLUIR_NOMBRE = re.compile(r"\b(2x|3x|-1x|-2x|-3x|ultra|ultrapro|leveraged|inverse|bull|bear|warrant|right|unit|"
+                            r"daily target|short|volatility|vix)\b", re.I)
+ESTABLES = {"USDC", "FDUSD", "TUSD", "DAI", "USDE", "USDP", "EUR", "AEUR", "EURI", "BUSD", "USD1", "PAXG", "XUSD", "RLUSD", "BFUSD"}
+ES_FONDO = re.compile(r"\b(etf|fund|trust|ishares|spdr|vanguard|invesco|proshares|direxion|wisdomtree|"
+                      r"dimensional|avantis|schwab|franklin|global x|vaneck|jpmorgan|fidelity|nylim|portfolio|index)\b", re.I)
+LIQUIDEZ_FONDO_MIN = 500e6   # de los ETF solo entran los muy negociados (SPY, QQQ, IWM, SMH, GLD, sectores…)
+CUPO_CRIPTO_DIRECTAS, CUPO_CRIPTO_COND = 6, 3
+# Hueco por tamaño (Tony, 9/12: «empresas del Nasdaq, no solo las grandes, lo mismo para el S&P 500 y alguna del Russell»).
+# Sin datos gratuitos de qué índice incluye a cada una, el tamaño se aproxima por lo negociado al día y se comprueba con la
+# capitalización real en las finalistas: grande ≈ S&P 500 / Nasdaq-100; mediana ≈ S&P 400; pequeña ≈ Russell 2000.
+TAMANOS = (("grande", 150e6), ("mediana", 30e6), ("pequeña", 0))
+CUPO_TAMANO_DIRECTAS = {"grande": 6, "mediana": 6, "pequeña": 5}
+CUPO_TAMANO_COND = {"grande": 3, "mediana": 3, "pequeña": 3}
+CRIPTO_TOP = 150   # puesto máximo por capitalización (CoinGecko) que entra
+MEMECOINS = {"DOGE", "SHIB", "PEPE", "TRUMP", "PENGU", "BONK", "WIF", "FLOKI", "SPX", "FARTCOIN", "BRETT", "MEME", "APEPE", "LUNC"}
+# Las mayores por capitalización (filtro del economista: top 50, sin memecoins salvo DOGE). Revisar de vez en cuando.
+CRIPTO_MAYORES = {"BTC", "ETH", "XRP", "BNB", "SOL", "DOGE", "ADA", "TRX", "LINK", "AVAX", "XLM", "SUI", "HBAR", "BCH",
+                  "LTC", "DOT", "TON", "UNI", "NEAR", "APT", "ICP", "ETC", "AAVE", "POL", "ATOM", "FIL", "ARB", "OP",
+                  "RENDER", "INJ", "TAO", "ENA", "ONDO", "SEI", "TIA", "ALGO", "VET", "STX", "IMX", "GRT", "WLD",
+                  "JUP", "PYTH", "LDO", "CRV", "HYPE", "XMR", "KAS", "QNT", "MKR"}
+CRIPTO_GRANDES = {"BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "ADA", "LINK", "AVAX", "LTC", "DOT", "TRX", "BCH"}
+
+
+def alpaca_h():
+    return {"APCA-API-KEY-ID": M.K.get("ALPACA_KEY_ID", ""), "APCA-API-SECRET-KEY": M.K.get("ALPACA_SECRET_KEY", "")}
+
+
+def barras_lote(syms, dias):
+    """Velas diarias de muchos símbolos a la vez (Alpaca, multi-símbolo, paginado)."""
+    ini = (M.HOY - dt.timedelta(days=dias)).isoformat()
+    fin = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = {}
+    for k in range(0, len(syms), 400):
+        trozo = syms[k:k + 400]
+        token = None
+        while True:
+            u = (f"https://data.alpaca.markets/v2/stocks/bars?symbols={urllib.parse.quote(','.join(trozo))}"
+                 f"&timeframe=1Day&start={ini}&end={fin}&feed=sip&adjustment=all&limit=10000")
+            if token:
+                u += f"&page_token={token}"
+            d = M.get(u, alpaca_h(), timeout=60)
+            for s, bs in (d.get("bars") or {}).items():
+                out.setdefault(s, []).extend({"fecha": b["t"][:10], "o": b["o"], "h": b["h"], "l": b["l"],
+                                              "c": b["c"], "v": b["v"]} for b in bs)
+            token = d.get("next_page_token")
+            if not token:
+                break
+    return out
+
+
+def universo_eeuu():
+    """Símbolos negociables de EE. UU. con > 20 M$/día y precio > 5 $ (caché de un día)."""
+    c = M.cache_get("explorador_universo")
+    if c:
+        return c
+    act = M.get("https://paper-api.alpaca.markets/v2/assets?status=active&asset_class=us_equity", alpaca_h(), timeout=60)
+    bolsa = {a["symbol"]: ("Nasdaq" if a.get("exchange") == "NASDAQ" else "NYSE" if a.get("exchange") == "NYSE" else "NYSE Arca/otros")
+             for a in act}
+    cand = {a["symbol"]: a.get("name") or "" for a in act
+            if a.get("tradable") and a.get("exchange") in ("NYSE", "NASDAQ", "ARCA", "AMEX", "BATS")
+            and re.fullmatch(r"[A-Z]{1,5}", a["symbol"]) and not EXCLUIR_NOMBRE.search(a.get("name") or "")}
+    b = barras_lote(sorted(cand), 40)
+    out = []
+    for s, f in b.items():
+        f = f[-20:]
+        if len(f) < 15 or f[-1]["c"] < PRECIO_MIN:
+            continue
+        liq = sum(x["c"] * x["v"] for x in f) / len(f)
+        if liq >= LIQUIDEZ_MIN and (not ES_FONDO.search(cand[s]) or liq >= LIQUIDEZ_FONDO_MIN):
+            out.append({"simbolo": s, "nombre": cand[s], "liquidez": liq, "bolsa": bolsa.get(s, ""), "tamano": tamano(liq)})
+    M.cache_put("explorador_universo", out)
+    return out
+
+
+def mayores_coingecko(n=CRIPTO_TOP):
+    """Las mayores por capitalización (CoinGecko, gratis y sin clave); caché de un día. Si falla, la lista fija."""
+    c = M.cache_get("explorador_coingecko")
+    if c:
+        return c
+    try:
+        d = M.get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1")
+        out = [x["symbol"].upper() for x in d if x.get("symbol")]
+        M.cache_put("explorador_coingecko", out)
+        return out
+    except M.SinDatos:
+        return sorted(CRIPTO_MAYORES)
+
+
+def universo_cripto(n=CRIPTO_TOP):
+    orden = {b: i for i, b in enumerate(mayores_coingecko())}
+    t = M.get("https://api.binance.com/api/v3/ticker/24hr")
+    pares = []
+    for x in t:
+        s = x["symbol"]
+        if not s.endswith("USDT"):
+            continue
+        base = s[:-4]
+        if base in ESTABLES or orden.get(base, 999) >= n or float(x.get("quoteVolume") or 0) < 5e6:
+            continue
+        pares.append((orden[base], base, float(x.get("quoteVolume") or 0)))
+    return [{"simbolo": f"{b}-USD", "nombre": b, "liquidez": v, "puesto_cap": o + 1} for o, b, v in sorted(pares)]
+
+
+def tamano(liq):
+    return next(t for t, umbral in TAMANOS if liq >= umbral)
+
+
+def analizar(sym, f, nombre="", extra=None):
+    """Calcula las mejores operaciones posibles (directas y condicionadas) con niveles reales."""
+    if len(f) < 120 or f[-1]["fecha"] < (M.HOY - dt.timedelta(days=4)).isoformat():
+        return []  # poco histórico o datos parados (p. ej. una cripto que ya no cotiza)
+    cs = [x["c"] for x in f]
+    precio, a = cs[-1], M.atr(f)
+    if not a:
+        return []
+    sop, res = M.niveles(f, precio, a)
+    s50, s200, r = M.sma(cs, 50), M.sma(cs, 200), M.rsi(cs)
+    base = {**(extra or {}), "simbolo": sym, "nombre": nombre, "precio": precio, "fecha_dato": f[-1]["fecha"], "atr": a,
+            "atr_%": a / precio * 100, "rsi14": r, "sma50": s50, "sma200": s200}
+    out = []
+
+    def tendencia(dirn):
+        if not (s50 and s200):
+            return 0
+        if dirn == "alcista":
+            return 2 if precio > s50 > s200 else 1 if precio > s200 else -1 if precio < s50 < s200 else 0
+        return 2 if precio < s50 < s200 else 1 if precio < s200 else -1 if precio > s50 > s200 else 0
+
+    var1m = (precio / cs[-22] - 1) if len(cs) > 22 else 0
+    hace60 = (dt.date.fromisoformat(f[-1]["fecha"]) - dt.timedelta(days=60)).isoformat()
+
+    def puntua(dirn, rb, nivel, dist_nivel, obj_atr):
+        """Calidad del dibujo, continua (para que el orden distinga): tendencia a favor, R/B, nivel con muchos
+        toques y reciente, precio cerca del nivel, RSI con recorrido, impulso del último mes a favor."""
+        sg = 1 if dirn == "alcista" else -1
+        p = 1.5 * tendencia(dirn) + 0.4 * min(rb, 5) + 0.15 * min(nivel["toques"], 8)
+        p += 1 - min(dist_nivel, 2) / 2
+        p += 0.5 if nivel["ultimo"] >= hace60 else 0
+        if r is not None:
+            p += max(-1.0, 1 - abs(r - (47 if sg == 1 else 53)) / 20)
+        p += 0.5 * max(-1.0, min(1.0, sg * var1m / 0.10))
+        p -= 0.5 if obj_atr > 4 else 0
+        return round(p, 2)
+
+    # Directas: entrar ya, apoyado en el soporte (alcista) o bajo la resistencia (bajista).
+    for dirn, apoyos, metas in (("alcista", sop, res), ("bajista", res, sop)):
+        if not apoyos:
+            continue
+        niv = apoyos[0]
+        sg = 1 if dirn == "alcista" else -1
+        inv = (min if sg == 1 else max)(niv["nivel"] - sg * MARGEN_NIVEL_ATR * a, precio - sg * INV_MIN_ATR * a)
+        riesgo = abs(precio - inv)
+        for meta in metas:
+            ganancia = sg * (meta["nivel"] - precio)
+            if ganancia <= 0 or ganancia / a > OBJ_MAX_ATR:
+                continue
+            rb = ganancia / riesgo
+            if rb >= RB_MIN:
+                out.append({**base, "tipo": "directa", "direccion": dirn, "entrada": precio, "invalidacion": inv,
+                            "objetivo": meta["nivel"], "rb": rb, "objetivo_atr": ganancia / a,
+                            "plazo": "SEMANA" if ganancia / a <= 2 else "MES",
+                            "nivel_apoyo": niv, "puntos": puntua(dirn, rb, niv, abs(precio - niv["nivel"]) / a, ganancia / a)})
+                break
+
+    # Condicionadas: ruptura de una resistencia cercana (alcista) o pérdida de un soporte cercano (bajista).
+    for dirn, cerca, sig in (("alcista", res, res[1:]), ("bajista", sop, sop[1:])):
+        if not cerca or not sig:
+            continue
+        L = cerca[0]["nivel"]
+        if abs(L - precio) / a > RUPTURA_MAX_ATR:
+            continue
+        sg = 1 if dirn == "alcista" else -1
+        inv = L - sg * INV_MIN_ATR * a
+        meta = next((x for x in sig if 0 < sg * (x["nivel"] - L) <= OBJ_MAX_ATR * a), None)
+        if not meta:
+            continue
+        rb = abs(meta["nivel"] - L) / abs(L - inv)
+        if rb >= RB_MIN and tendencia(dirn) >= 0:
+            out.append({**base, "tipo": "condicionada", "direccion": dirn,
+                        "condicion": f"cierre diario {'sobre' if sg == 1 else 'bajo'} {M.n(L, M.dec(L) if L >= 0.01 else 8)}",
+                        "entrada": L, "invalidacion": inv, "objetivo": meta["nivel"], "rb": rb,
+                        "objetivo_atr": abs(meta["nivel"] - L) / a,
+                        "plazo": "SEMANA" if abs(meta["nivel"] - L) / a <= 2 else "MES", "nivel_apoyo": cerca[0],
+                        "puntos": puntua(dirn, rb, cerca[0], abs(precio - L) / a, abs(meta["nivel"] - L) / a)})
+    return out
+
+
+def detalles_eeuu(c):
+    """Capitalización y próximos resultados (Finnhub), solo para las finalistas."""
+    try:
+        p = M.finnhub(f"stock/profile2?symbol={c['simbolo']}")
+        if p.get("marketCapitalization") and p.get("currency") in (None, "", "USD"):  # extranjeras: viene en su moneda
+            c["capitalizacion_musd"] = p["marketCapitalization"]
+        if p.get("name"):
+            c["nombre"] = p["name"]
+        if p.get("finnhubIndustry"):
+            c["sector"] = p["finnhubIndustry"]
+    except M.SinDatos:
+        pass
+    try:
+        hasta = M.HOY + dt.timedelta(days=30)
+        r = M.finnhub(f"calendar/earnings?symbol={c['simbolo']}&from={M.HOY}&to={hasta}").get("earningsCalendar", [])
+        if r:
+            c["resultados"] = sorted(x["date"] for x in r)[0]
+    except M.SinDatos:
+        pass
+
+
+def avisos(c):
+    a = []
+    cap = c.get("capitalizacion_musd")
+    if cap and cap < CAP_RIESGO:
+        a.append("⚠️ riesgo alto (500-2.000 M$)")
+    if c["simbolo"].endswith("-USD") and c["simbolo"][:-4] in MEMECOINS:
+        a.append("⚠️ especulativa (memecoin)")
+    if c.get("resultados"):
+        a.append(f"resultados el {c['resultados']}")
+    if c["simbolo"].endswith("-USD") and c["simbolo"][:-4] not in CRIPTO_GRANDES:
+        a.append("comprueba que está en Quantfury")
+    return a
+
+
+def linea(i, c):
+    d = M.dec(c["entrada"]) if c["entrada"] >= 0.01 else 8
+    flecha = "↗" if c["direccion"] == "alcista" else "↘"
+    cab = (f"{i}. {c['simbolo']} {flecha} " + (f"si {c['condicion']} " if c["tipo"] == "condicionada" else "")
+           + f"· entrada {M.n(c['entrada'], d)} · invalidación {M.n(c['invalidacion'], d)} · objetivo {M.n(c['objetivo'], d)}"
+           f" · R/B 1:{M.n(c['rb'], 1)} · objetivo a {M.n(c['objetivo_atr'], 1)} ATR ({c['plazo']})")
+    niv = c["nivel_apoyo"]
+    d = M.dec(niv["nivel"]) if niv["nivel"] >= 0.01 else 8
+    if c["simbolo"].endswith("-USD"):
+        quien = f"cripto n.º {c.get('puesto_cap', '?')} por capitalización"
+    else:
+        cap = c.get("capitalizacion_musd")
+        quien = (f"{c.get('bolsa', '')} · {c.get('tamano', '')}"
+                 + (f" ({M.n(cap / 1000, 1)} mil M$)" if cap else "")).strip(" ·")
+    det = (f"   {c.get('nombre') or ''}{' · ' + c['sector'] if c.get('sector') else ''} · {quien} · nivel {M.n(niv['nivel'], d)}"
+           f" ({niv['toques']} toques, último {niv['ultimo']}) · RSI {M.n(c['rsi14'], 0)} · ATR {M.n(c['atr_%'], 1)} %"
+           f" · {'sobre' if c['sma200'] and c['precio'] > c['sma200'] else 'bajo'} SMA200 · puntos {c['puntos']}")
+    av = avisos(c)
+    return cab + "\n" + det + ("\n   " + " · ".join(av) if av else "")
+
+
+def main(argv):
+    n_max = 12
+    if "--n" in argv:
+        n_max = int(argv[argv.index("--n") + 1])
+    t0 = time.time()
+    uni = universo_eeuu()
+    barras = barras_lote([u["simbolo"] for u in uni], 400)
+    info = {u["simbolo"]: u for u in uni}
+    cands = []
+    for s, f in barras.items():
+        u = info.get(s, {})
+        cands += analizar(s, f, u.get("nombre", ""), {"bolsa": u.get("bolsa"), "tamano": u.get("tamano"), "liquidez": u.get("liquidez")})
+    cripto = universo_cripto()
+    for u in cripto:
+        try:
+            f, _ = M.velas_binance(u["simbolo"][:-4] + "USDT")
+            cands += analizar(u["simbolo"], f[:-1] if f else f, u["nombre"], {"puesto_cap": u["puesto_cap"], "liquidez": u["liquidez"]})  # sin la vela diaria en curso
+        except M.SinDatos:
+            pass
+
+    def mejores(tipo, cupos, cupo_cripto):
+        xs = sorted((c for c in cands if c["tipo"] == tipo), key=lambda c: -c["puntos"])
+        vistos, out = set(), []
+        cripto = [c for c in xs if c["simbolo"].endswith("-USD")]
+        for c in cripto:  # hueco reservado: a Tony le interesa la cripto
+            if c["simbolo"] not in vistos and len(vistos) < cupo_cripto:
+                vistos.add(c["simbolo"]); out.append(c)
+        llenos = {t: 0 for t in cupos}
+        for c in xs:
+            if c["simbolo"] in vistos or c["simbolo"].endswith("-USD") or llenos.get(c.get("tamano"), 99) >= cupos.get(c.get("tamano"), 0):
+                continue
+            if not c["simbolo"].endswith("-USD"):
+                detalles_eeuu(c)
+                cap = c.get("capitalizacion_musd")
+                if cap is not None and cap < CAP_MIN:
+                    continue
+            if cap is not None:  # tamaño real, si Finnhub lo da
+                c["tamano"] = "grande" if cap >= 10000 else "mediana" if cap >= 2000 else "pequeña"
+            vistos.add(c["simbolo"]); out.append(c); llenos[c["tamano"]] = llenos.get(c["tamano"], 0) + 1
+            if all(llenos[t] >= cupos[t] for t in cupos):
+                break
+        return sorted(out, key=lambda c: -c["puntos"])
+
+    directas = mejores("directa", CUPO_TAMANO_DIRECTAS, CUPO_CRIPTO_DIRECTAS)
+    condicionadas = mejores("condicionada", CUPO_TAMANO_COND, CUPO_CRIPTO_COND)
+    res = {"fecha": M.HOY.isoformat(), "generado": dt.datetime.now().isoformat(timespec="seconds"),
+           "universo": {"eeuu": len(uni), "cripto": len(cripto)}, "rb_min": RB_MIN,
+           "total_con_dibujo": {"directas": sum(c["tipo"] == "directa" for c in cands),
+                                "condicionadas": sum(c["tipo"] == "condicionada" for c in cands)},
+           "directas": directas, "condicionadas": condicionadas, "segundos": round(time.time() - t0, 1)}
+    os.makedirs(SALIDA, exist_ok=True)
+    with open(os.path.join(SALIDA, f"{M.HOY.isoformat()}.json"), "w") as fh:
+        json.dump(res, fh, ensure_ascii=False, indent=1, default=str)
+    if "--json" in argv:
+        print(json.dumps(res, ensure_ascii=False, default=str)); return 0
+    por_tam = {t: sum(u["tamano"] == t for u in uni) for t, _ in TAMANOS}
+    L = [f"== EXPLORADOR {M.HOY.strftime('%d/%m/%Y')} · {len(uni)} valores de EE. UU. (grandes {por_tam['grande']}, medianas "
+         f"{por_tam['mediana']}, pequeñas {por_tam['pequeña']}) + {len(cripto)} cripto de las {CRIPTO_TOP} mayores · "
+         f"{res['total_con_dibujo']['directas']} con dibujo para entrar ya, {res['total_con_dibujo']['condicionadas']} para condicionada",
+         "Candidatas ordenadas por calidad del dibujo técnico (tendencia, toques del nivel, RSI, cercanía, R/B). "
+         f"Todas cumplen R/B ≥ 1:{M.n(RB_MIN, 1)} con niveles reales e invalidación ≥ {INV_MIN_ATR} ATR. "
+         "La probabilidad, el catalizador y la decisión son del economista: compruébalas con `ficha` y `tecnico`. "
+         "Hueco reservado por tamaño (grandes ≈ S&P 500/Nasdaq-100, medianas, pequeñas ≈ Russell 2000) y para cripto.", "",
+         "-- PARA ENTRAR YA (directas)"]
+    L += [linea(i, c) for i, c in enumerate(directas, 1)] or ["(ninguna)"]
+    L += ["", "-- PARA DEJAR PREPARADAS (condicionadas: ruptura o pérdida de un nivel a ≤ 1 ATR)"]
+    L += [linea(i, c) for i, c in enumerate(condicionadas, 1)] or ["(ninguna)"]
+    L.append(f"\n(tardó {res['segundos']} s)")
+    print("\n".join(L))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except M.SinDatos as e:
+        print(f"ERROR: {e}"); sys.exit(1)
