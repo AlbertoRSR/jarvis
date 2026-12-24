@@ -265,14 +265,22 @@ def instala(n):
     try: tuyos = len((INST / "conservados.txt").read_text().splitlines())
     except OSError: tuyos = 0
     app = rehaz_app()
-    avisa(t(f"Me he actualizado a la {v}. ", f"I've updated to {v}. ") + n.get("resumen", "") + (t(f" He dejado como estaban {tuyos} archivos que habías cambiado tú.", f" I left {tuyos} files you had changed as they were.") if tuyos else "") + app); return True
+    nuevo = novedades(d / "hud/app/novedades.json", antes, v)
+    cuenta = t(" Esto es lo nuevo:", " Here's what's new:") + "".join(f"\n\n• {x}" for x in nuevo) + "\n\n" if nuevo else " " + n.get("resumen", "")
+    avisa(t(f"Me he actualizado a la {v}.", f"I've updated to {v}.") + cuenta + (t(f" He dejado como estaban {tuyos} archivos que habías cambiado tú.", f" I left {tuyos} files you had changed as they were.") if tuyos else "") + app); return True
+
+
+def novedades(lista, antes, v):
+    """Lo nuevo desde «antes» hasta «v», en frases para personas (hud/app/novedades.json). Primero, lo de la más reciente."""
+    todas = lee(lista); vs = sorted((x for x in todas if vale(x) and num(antes) < num(x) <= num(v)), key=num, reverse=True)
+    return [str(f) for x in vs if isinstance(todas[x], dict) for f in todas[x].get("en" if ingles() else "es", [])][:12]
 
 
 def rehaz_app():
     """La app de Windows, solo si la usa y si ha cambiado. El PC la coge después con su propio actualizador (comprueba la suma y sabe volver atrás)."""
     H = CASA / "jarvis-hud"; con = H / "construir-app.sh"
     if not con.exists() or not ((H / "jarvis-app.zip").exists() or list((H / "dist").glob("JarvisHUD-v*.zip"))): return ""
-    f = hashlib.sha256()
+    f = hashlib.sha256(con.read_bytes())
     for p in sorted(Path(x) for x in manifiesto() if x.startswith(str(H / "app") + "/")):
         if p.is_file(): f.update(str(p.relative_to(H)).encode() + b"\0" + p.read_bytes())
     with contextlib.suppress(OSError):
@@ -327,7 +335,7 @@ def pedir(a):
     if ac == "estado":
         n = est.get("nueva") or None
         return {"instalada": instalada(), "modo": modo(), "nueva": {k: n[k] for k in ("version", "resumen", "necesita")} if n and num(n["version"]) > num(instalada()) else None,
-                "mirado": time.strftime("%Y-%m-%d %H:%M", time.localtime(est["mirado"])) if est.get("mirado") else "todavía no", "se_puede_volver_a": (est.get("anterior") or {}).get("version")}
+                "mirado": time.strftime("%Y-%m-%d %H:%M", time.localtime(est["mirado"])) if est.get("mirado") else "todavía no", "novedades": novedades(CASA / "jarvis-hud/app/novedades.json", "0.0.0", instalada())[:6], "se_puede_volver_a": (est.get("anterior") or {}).get("version")}
     if ac == "buscar":
         with cerrojo(): busca()
         return pedir({"accion": "estado"})

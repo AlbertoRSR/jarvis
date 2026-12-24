@@ -64,6 +64,7 @@ const APTO = require('./ligero').puede3d(cfg.grafica)   // lo que apuntó el ins
 if (seguro.mal && seguro.tenia3d) { cfg.mal3d = 'la última vez se cerró mal con los efectos 3D puestos'; if (cfg.aspecto === 'completo') cfg.aspecto = 'auto'; guardaYa() }
 const LIGERO = seguro.mal || cfg.aspecto === 'ligero' || (cfg.aspecto !== 'completo' && (!APTO.si || !!cfg.mal3d))
 if (PRIMERA && !LIGERO) seguro.apunta(true)
+const CRISTAL = !LIGERO || (!seguro.mal && cfg.fondoOpaco !== true)   // fondo transparente; en modo seguro, o si la persona lo quita, opaco
 function guardaYa() { try { fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2)) } catch { /* se queda como estaba */ } }
 if (LIGERO) {   // sin tocar la tarjeta gráfica: ni aceleración, ni WebGL (ninguna página puede crear 3D), ni 3D por software
   app.disableHardwareAcceleration(); for (const x of ['disable-3d-apis', 'disable-software-rasterizer']) app.commandLine.appendSwitch(x)
@@ -238,11 +239,12 @@ function placeWindow(newMode) {
   if (newMode === 'grande') { // 1.0.0: todo el ordenador, transparente encima, por encima de todo
     if (mode !== 'grande') { const b0 = win.getBounds(); anchor = { right: b0.x + b0.width, bottom: b0.y + b0.height } }
     const d = screen.getDisplayNearestPoint(anchor ? { x: anchor.right - 10, y: anchor.bottom - 10 } : screen.getCursorScreenPoint())
-    mode = 'grande'; win.setResizable(false); win.setAlwaysOnTop(true, 'screen-saver'); if (LIGERO) { win.setResizable(true); win.setFullScreen(true) } else win.setBounds(d.bounds)
-    win.focus()
+    mode = 'grande'; win.setResizable(false); win.setAlwaysOnTop(true, 'screen-saver'); if (!CRISTAL) { win.setResizable(true); win.setFullScreen(true) } else win.setBounds(d.bounds)
+    win.focus(); win.encima?.(true)
     return
   }
-  if (mode === 'grande' && LIGERO && win.isFullScreen()) {   // al salir de pantalla completa, Windows tarda un instante: después se coloca
+  win.encima?.(false)
+  if (mode === 'grande' && !CRISTAL && win.isFullScreen()) {   // al salir de pantalla completa, Windows tarda un instante: después se coloca
     mode = 'saliendo'; win.once('leave-full-screen', () => setTimeout(() => { win.setResizable(false); placeWindow(newMode) }, 60)); win.setFullScreen(false); return
   }
   if (mode === 'grande') { win.setIgnoreMouseEvents(false); win.setAlwaysOnTop(true, 'floating'); mode = 'saliendo' }
@@ -542,7 +544,7 @@ function avisoGrande(texto, interrumpir = false) { // interrumpir: se pone delan
   if (overlay && overlay.exclusiva) avisoEnJuego(texto)
   const d = screen.getPrimaryDisplay(), ancho = Math.min(760, d.workArea.width - 40)
   const w = new BrowserWindow({ width: ancho, height: 120, x: d.bounds.x + Math.round((d.bounds.width - ancho) / 2), y: d.bounds.y + 24,
-    frame: false, transparent: !LIGERO, backgroundColor: LIGERO ? '#030c14' : '#00000000', resizable: false, movable: false, focusable: interrumpir, skipTaskbar: !interrumpir, alwaysOnTop: true, show: false,
+    frame: false, transparent: CRISTAL, backgroundColor: !CRISTAL ? '#030c14' : '#00000000', resizable: false, movable: false, focusable: interrumpir, skipTaskbar: !interrumpir, alwaysOnTop: true, show: false,
     webPreferences: { javascript: false, sandbox: true } })
   w.setAlwaysOnTop(true, 'screen-saver'); w.setVisibleOnAllWorkspaces(true); if (!interrumpir) w.setIgnoreMouseEvents(true)
   const encima = setInterval(() => { try { if (w.isDestroyed()) return clearInterval(encima); w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop() } catch { clearInterval(encima) } }, 1000) // 1.4: que no lo tape la pantalla completa
@@ -566,7 +568,7 @@ function marcaPC(segundos) {
   try {
     if (segundos > 0 && (!marcaWin || marcaWin.isDestroyed())) {
       const d = screen.getPrimaryDisplay(), ancho = 236, alto = 34
-      marcaWin = new BrowserWindow({ width: ancho, height: alto, x: d.bounds.x + d.bounds.width - ancho - 14, y: d.bounds.y + 10, frame: false, transparent: !LIGERO, backgroundColor: LIGERO ? '#030c14' : '#00000000',
+      marcaWin = new BrowserWindow({ width: ancho, height: alto, x: d.bounds.x + d.bounds.width - ancho - 14, y: d.bounds.y + 10, frame: false, transparent: CRISTAL, backgroundColor: !CRISTAL ? '#030c14' : '#00000000',
         resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, hasShadow: false, webPreferences: { javascript: false, sandbox: true } })
       marcaWin.setAlwaysOnTop(true, 'screen-saver'); marcaWin.setVisibleOnAllWorkspaces(true); marcaWin.setIgnoreMouseEvents(true)
       const html = `<!doctype html><meta charset="utf-8"><style>@keyframes l{50%{opacity:.35}}</style><body style="margin:0;background:transparent;font-family:'Segoe UI',system-ui">
@@ -921,12 +923,16 @@ function trayIcon() {
 async function createWindow() {
   const port = await startUiServer(); uiPort = port
   win = new BrowserWindow({
-    width: SIZES.compact.w, height: SIZES.compact.h, frame: false, transparent: !LIGERO, resizable: false,
-    alwaysOnTop: !LIGERO, skipTaskbar: !LIGERO, hasShadow: false, show: false, fullscreenable: true, backgroundColor: LIGERO ? '#04080d' : '#00000000',
+    width: SIZES.compact.w, height: SIZES.compact.h, frame: false, transparent: CRISTAL, resizable: false,
+    alwaysOnTop: !LIGERO, skipTaskbar: !LIGERO, hasShadow: false, show: false, fullscreenable: true, backgroundColor: CRISTAL ? '#00000000' : '#04080d',
     title: 'Jarvis HUD', icon: trayIcon(),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
       backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
   })
+  if (LIGERO && CRISTAL) {   // en grande tapa la barra de tareas solo mientras se usa: con Alt+Tab o el Administrador de tareas, deja paso
+    const pon = win.setAlwaysOnTop.bind(win); win.encima = si => { try { si ? pon(true, 'screen-saver') : pon(false) } catch { /* cerrada */ } }
+    win.on('blur', () => win.encima(false)); win.on('focus', () => { if (mode === 'grande') win.encima(true) })
+  }
   if (LIGERO) { win.setAlwaysOnTop = () => {}; win.setIgnoreMouseEvents = () => {} }   // nunca tapa a los demás programas ni deja de recoger el ratón
   else win.setAlwaysOnTop(true, 'floating')
   for (const e of ['session-end', 'query-session-end']) win.on(e, () => seguro.bien())   // Windows se apaga: es un cierre normal
@@ -935,9 +941,10 @@ async function createWindow() {
   placeWindow('compact')
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
   win.webContents.on('will-navigate', e => e.preventDefault())
-  await win.loadURL(`http://127.0.0.1:${port}/${LIGERO ? '?ligero=1' : ''}`)
+  await win.loadURL(`http://127.0.0.1:${port}/${LIGERO ? '?ligero=1' + (CRISTAL ? '' : '&opaco=1') : ''}`)
   win.show()
   if (LIGERO && !process.argv.includes('--al-encender')) send('command', 'normal')   // abre en tamaño ventana, con el chat a la vista
+  if (!seguro.mal) setTimeout(() => novedades(false), 4000)
   if (seguro.mal) avisoSeguro()
   else if (cfg.aviso3d) { dialog.showMessageBox({ type: 'info', title: 'Jarvis', message: 'He vuelto al modo ligero', detail: `He quitado los efectos 3D porque ${cfg.aviso3d}. Todo lo demás funciona igual.` }).catch(() => {}); cfg.aviso3d = ''; saveConfig() }
   if (!LIGERO) { setTimeout(() => mal3d('la ventana no respondía'), 30000); win.on('unresponsive', () => mal3d('la ventana no respondía')) }
@@ -955,7 +962,9 @@ async function createWindow() {
     { label: 'Aspecto', submenu: [
       { label: `Automático (en este PC: ${APTO.si && !cfg.mal3d ? 'completo' : 'ligero'})`, type: 'radio', checked: !['completo', 'ligero'].includes(cfg.aspecto), click: () => { cfg.aspecto = 'auto'; guardaYa(); if (LIGERO === (APTO.si && !cfg.mal3d)) reiniciaApp() } },
       { label: 'Completo, con 3D', type: 'radio', checked: cfg.aspecto === 'completo', click: () => { if (LIGERO) pide3d('El aspecto completo'); else { cfg.aspecto = 'completo'; guardaYa() } } },
-      { label: 'Ligero', type: 'radio', checked: cfg.aspecto === 'ligero', click: () => cambiar3d(false) }] },
+      { label: 'Ligero', type: 'radio', checked: cfg.aspecto === 'ligero', click: () => cambiar3d(false) },
+      ...(LIGERO && !seguro.mal ? [{ type: 'separator' }, { label: 'Fondo transparente (reinicia la app)', type: 'checkbox', checked: CRISTAL, click: i => { cfg.fondoOpaco = !i.checked; guardaYa(); reiniciaApp() } }] : [])] },
+    { label: 'Novedades de esta versión', click: () => novedades(true) },
     ...(seguro.mal ? [{ label: 'Salir del modo seguro (reinicia la app)', click: salirDeSeguro }] : []),
     { label: 'Actualizaciones', submenu: [
       { id: 'act-solo', label: 'Actualizarse solo', type: 'radio', checked: cfg.actualizar === 'solo', click: () => actualizaciones({ accion: 'modo', modo: 'solo' }) },
@@ -986,6 +995,17 @@ async function actualizaciones(pedido, ver) {
   if (n && x.response === 0) actualizaciones({ accion: 'instalar' })
 }
 
+// Lo nuevo, contado en lenguaje normal: una vez después de actualizarse, y cuando se quiera desde el icono. Sale de novedades.json.
+function novedades(pedidas) {
+  const v = app.getVersion(), antes = cfg.novedadesVistas || cfg.vieneDe || ''
+  if (cfg.novedadesVistas !== v) { cfg.novedadesVistas = v; saveConfig() }
+  if (!pedidas && !(antes && masNueva(v, antes))) return   // recién instalada: no hay nada con lo que comparar
+  let todas = {}; try { todas = JSON.parse(fs.readFileSync(path.join(__dirname, 'novedades.json'), 'utf8')) } catch { /* sin lista */ }
+  const id = app.getLocale().startsWith('en') ? 'en' : 'es'
+  const cosas = Object.keys(todas).filter(x => !masNueva(x, v) && (pedidas ? x === v : masNueva(x, antes))).sort((a, b) => masNueva(a, b) ? -1 : 1).flatMap(x => todas[x][id] || [])
+  if (!cosas.length && !pedidas) return
+  dialog.showMessageBox({ type: 'info', title: 'Jarvis', message: id === 'en' ? `What's new in ${v}` : `Esto es lo nuevo de la ${v}`, detail: cosas.slice(0, 12).map(x => '• ' + x).join('\n\n') || '—', buttons: [id === 'en' ? 'Got it' : 'Entendido'] }).catch(() => {})
+}
 function salirDeSeguro() { reiniciaApp() }
 function avisoSeguro() {
   log('MODO SEGURO: la última vez la app no se cerró bien')
@@ -1184,9 +1204,9 @@ try {
   if ((-not (Test-Path -LiteralPath $dir)) -and (Test-Path -LiteralPath $anterior)) { Move-Item -LiteralPath $anterior -Destination $dir }
   Start-Process (Join-Path $dir $exe); exit 1
 }
-$p = Start-Process (Join-Path $dir $exe) -PassThru
-Start-Sleep -Seconds 45
-if ($p.HasExited) {
+$p = $null; try { $p = Start-Process (Join-Path $dir $exe) -PassThru -ErrorAction Stop } catch { L ('Windows no deja abrir la versión nueva: ' + $_) }
+if ($p) { Start-Sleep -Seconds 45 }
+if (-not $p -or $p.HasExited) {
   L 'la versión nueva se cerró al arrancar: vuelvo a la anterior'
   if (Test-Path -LiteralPath ($dir + '.rota')) { Remove-Item -LiteralPath ($dir + '.rota') -Recurse -Force }
   Move-Item -LiteralPath $dir -Destination ($dir + '.rota'); Move-Item -LiteralPath $anterior -Destination $dir; Start-Process (Join-Path $dir $exe)

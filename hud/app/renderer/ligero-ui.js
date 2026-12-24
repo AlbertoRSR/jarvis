@@ -5,9 +5,16 @@ if (new URLSearchParams(location.search).get('ligero') === '1') {
   window.LIGERO = true
   document.documentElement.classList.add('ligero')
   const s = document.createElement('style')
-  s.textContent = `html.ligero, html.ligero body { background: #04080d; }
-html.ligero *, html.ligero *::before, html.ligero *::after { animation: none !important; transition: none !important; backdrop-filter: none !important; }
-html.ligero #cielo { display: none !important; }`
+  s.textContent = `html.ligero *, html.ligero *::before, html.ligero *::after { animation: none !important; transition: none !important; backdrop-filter: none !important; }
+html.ligero #cielo { display: none !important; }
+/* sobre un fondo de pantalla claro, el círculo y los textos necesitan algo oscuro detrás */
+html.ligero #coreSmall { background: radial-gradient(circle, rgba(3,12,20,.8) 0 58%, rgba(3,12,20,.45) 66%, transparent 71%); }
+html.ligero #labelSmall { background: rgba(3,12,20,.8); padding: 2px 10px; border-radius: 9px; }
+html.ligero #labelSmall:empty { display: none; }
+html.ligero body.grande #coreBig { background: radial-gradient(circle, rgba(3,12,20,.62) 0 58%, rgba(3,12,20,.3) 66%, transparent 71%); border-radius: 50%; }
+html.ligero body.grande #labelBig { background: rgba(3,12,20,.75); padding: 3px 12px; border-radius: 9px; }
+html.ligero body.grande .panel, html.ligero body.grande #log, html.ligero body.grande.sin-voz #chat { background: rgba(2,7,12,.86); }`
+  if (new URLSearchParams(location.search).get('opaco') === '1') s.textContent += 'html.ligero, html.ligero body { background: #04080d; }'
   document.head.append(s)
 } else {
   document.write('<script src="/three/build/three.min.js"><\/script>')

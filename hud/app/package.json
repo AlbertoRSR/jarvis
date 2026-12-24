@@ -1,7 +1,7 @@
 {
   "name": "jarvis-hud",
   "productName": "Jarvis HUD",
-  "version": "1.6.8",
+  "version": "1.6.9",
   "description": "Widget de voz de Jarvis para el PC de Tony",
   "main": "main.js",
   "license": "MIT",

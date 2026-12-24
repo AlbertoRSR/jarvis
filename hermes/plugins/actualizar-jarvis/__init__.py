@@ -5,13 +5,13 @@ import sys
 from pathlib import Path
 
 PROGRAMA = Path.home() / ".local/share/jarvis-actualizar/actualizar.py"
-EJEMPLOS = {"actualizar_jarvis": ["¿Hay una versión nueva de Jarvis?", "Actualízate", "Avísame antes de actualizarte", "Vuelve a la versión anterior"]}
+EJEMPLOS = {"actualizar_jarvis": ["¿Hay una versión nueva de Jarvis?", "¿Qué hay de nuevo?", "Actualízate", "Avísame antes de actualizarte", "Vuelve a la versión anterior"]}
 
 SCHEMA = {
     "name": "actualizar_jarvis",
     "description": (
         "Tu propia versión: la del Jarvis de Tony, en el servidor. La app del PC se pone al día después, sola. Acciones:\n"
-        "- estado: qué versión hay, si espera una nueva, qué trae y si te actualizas solo o avisas antes.\n"
+        "- estado: qué versión hay, si espera una nueva, qué trae, si te actualizas solo o avisas antes, y las «novedades» de la que ya tienes. Si pregunta qué hay de nuevo, cuéntaselo con tus palabras y sin tecnicismos.\n"
         "- buscar: mira ahora si hay una nueva.\n"
         "- instalar: solo cuando Tony diga que sí. Si la nueva necesita algo suyo («necesita»), cuéntaselo antes. Se hace cuando terminéis de hablar y avisa por Telegram.\n"
         "- modo (modo: solo | avisar): actualizarse solo, o preguntar cada vez.\n"

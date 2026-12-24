@@ -71,6 +71,7 @@ Clic izquierdo, muestra u oculta la ventana. Clic derecho, el menú:
 | Oficina, Mapa, Chats, Qué sé hacer | Abren esas pestañas |
 | Actualizaciones | Actualizarse solo, avisarte antes o buscar ahora |
 | Aspecto | Automático, completo o ligero ([ver abajo](#completo-o-ligero)) |
+| Novedades de esta versión | Qué ha cambiado, en lenguaje normal |
 | Salir del modo seguro | Solo aparece si la última vez no se cerró bien |
 | Escucha de «Hey Jarvis» | Con voz: deja de escuchar la llamada hasta que lo marques o reinicies la app |
 | Dejar que Jarvis use este PC | Permiso para abrir programas y usar ratón y teclado |
@@ -115,6 +116,8 @@ La app tiene dos aspectos, y **hace lo mismo con los dos**:
 
 **Lo elige sola.** Con una tarjeta gráfica dedicada, 3 GB de memoria gráfica o más y el controlador al día, sale completa. Con una gráfica integrada, o si no está segura, sale ligera. Al abrirse en 3D mide los primeros segundos; si va mal, vuelve sola a ligero y te lo dice.
 
+Con los dos, el fondo es transparente. En ligero puedes ponerlo opaco, si lees mejor así: **Aspecto → Fondo transparente**. En modo seguro siempre es opaco.
+
 Para cambiarlo: icono junto al reloj → **Aspecto**. En un PC sencillo, el 3D puede ir a tirones o llegar a bloquear Windows.
 
 ![La oficina en 3D](../img/hud-oficina-3d.png)
@@ -133,9 +136,18 @@ Para cambiarlo: icono junto al reloj → **Aspecto**. En un PC sencillo, el 3D p
 
 **«Sin conexión»:** mira que el servidor esté encendido y que tengas red. La app lo reintenta sola.
 
+## Si Windows no la deja abrirse
+
+Si al instalarla sale **«Una directiva de Control de aplicaciones bloqueó este archivo»**, es el Control inteligente de aplicaciones de Windows 11: bloquea programas sin firma comercial que no conoce, y Jarvis no la lleva. Desde la 1.7.1, la app usa el programa oficial de Electron sin cambiarlo, que Windows suele reconocer.
+
+1. En el servidor, actualiza Jarvis (`cd ~/jarvis && git pull && ./instalar.sh --actualizar`) y prepara la app otra vez: `~/jarvis-hud/construir-app.sh`.
+2. En el PC, repite la orden de instalación.
+
+**No desactives esa protección por Jarvis:** cuida todo el ordenador y no admite excepciones para un solo programa. Si sigue bloqueada, [cuéntalo en GitHub](https://github.com/AlbertoRSR/jarvis/issues). Jarvis sigue funcionando por Telegram.
+
 ## Actualizarla y quitarla
 
-**Actualizar:** no tienes que hacer nada. Cuando el servidor [se actualiza](INSTALACION.md#actualizarse-solo), prepara la app nueva y el PC la cambia de madrugada, si no lo estás usando. Antes comprueba que ha llegado entera, y si no arranca vuelve a la anterior. Para no esperar, dile a Jarvis «actualiza la app». En **Actualizaciones** eliges si el servidor se actualiza solo o te avisa antes.
+**Actualizar:** no tienes que hacer nada. Cuando el servidor [se actualiza](INSTALACION.md#actualizarse-solo), prepara la app nueva y el PC la cambia de madrugada, si no lo estás usando. Antes comprueba que ha llegado entera, y si no arranca vuelve a la anterior. Para no esperar, dile a Jarvis «actualiza la app». Después te cuenta qué ha cambiado, por Telegram y al abrir la app; también puedes preguntarle «¿qué hay de nuevo?». En **Actualizaciones** eliges si el servidor se actualiza solo o te avisa antes.
 
 **Quitar:** desmarca **Arrancar con Windows**, sal de la app y pega esto en PowerShell:
 

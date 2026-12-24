@@ -39,6 +39,10 @@ export TMPDIR="$HOME/.cache/jarvis-app"; mkdir -p "$TMPDIR"   # carpeta temporal
 # el empaquetador de Electron se queda a medias con las versiones más nuevas de Node: se usa la 22 solo para este paso
 npm exec --yes --package=node@22 -- npm run --silent pack:win
 [ -f "dist/Jarvis HUD-win32-x64/Jarvis HUD.exe" ] || { echo "No se ha podido construir la app / the app could not be built"; exit 1; }
+# El empaquetador cambia el nombre y la versión dentro del programa, y así, para Windows, cada versión es un programa desconocido: el Control
+# inteligente de aplicaciones de Windows 11 lo bloquea. Se pone el de Electron tal cual, el oficial (la descarga se comprueba con sus sumas).
+Z="$(npm exec --yes --package=node@22 -- node -e "require('@electron/get').downloadArtifact({version:require('electron/package.json').version,platform:'win32',arch:'x64',artifactName:'electron'}).then(p=>console.log(p))" | tail -1)"
+python3 -c "import shutil,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); s=z.open('electron.exe'); d=open(sys.argv[2],'wb'); shutil.copyfileobj(s,d); d.close()" "$Z" "dist/Jarvis HUD-win32-x64/Jarvis HUD.exe"
 python3 -c "import shutil; shutil.make_archive('../jarvis-app','zip','dist/Jarvis HUD-win32-x64')"
 # El mismo paquete, como lo espera el actualizador de la app: lo baja por el túnel, comprueba su suma y sabe volver a la anterior. Se guardan las dos últimas.
 if [ -n "$V" ]; then

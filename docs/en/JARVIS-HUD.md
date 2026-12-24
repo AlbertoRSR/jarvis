@@ -71,6 +71,7 @@ Left-click shows or hides the window. Right-click opens the menu:
 | Oficina, Mapa, Chats, Qué sé hacer | Open those tabs |
 | Actualizaciones | Update by itself, tell you first, or check now |
 | Aspecto | The look: automatic, full or light ([see below](#full-or-light)) |
+| Novedades de esta versión | What's new, in plain words |
 | Salir del modo seguro | Leave safe mode; only shown if the app didn't close properly last time |
 | Escucha de «Hey Jarvis» | With voice: stops listening for the call until you tick it or restart the app |
 | Dejar que Jarvis use este PC | Permission to open programs and use mouse and keyboard |
@@ -115,6 +116,8 @@ The app has two looks, and **does the same with both**:
 
 **It chooses by itself.** With a dedicated graphics card, at least 3 GB of graphics memory and an up-to-date driver, you get the full look. With integrated graphics, or when it isn't sure, you get the light one. When it opens in 3D it measures the first seconds; if they run badly, it goes back to light by itself and tells you.
 
+Both have a see-through background. In light mode you can make it solid if that's easier to read: **Aspecto → Fondo transparente** (see-through background). In safe mode it's always solid.
+
 To change it: icon by the clock → **Aspecto**. On a basic PC, 3D can stutter or even freeze Windows.
 
 ![The office in 3D](../img/hud-oficina-3d.png)
@@ -133,9 +136,18 @@ To change it: icon by the clock → **Aspecto**. On a basic PC, 3D can stutter o
 
 **"Sin conexión" (no connection):** check that the server is on and that you're online. The app keeps retrying.
 
+## If Windows won't let it open
+
+If the installer says **"An Application Control policy has blocked this file"**, that's Windows 11 Smart App Control: it blocks programs it doesn't know that have no commercial signature, and Jarvis has none. Since 1.7.1 the app uses the official Electron program unmodified, which Windows usually recognises.
+
+1. On the server, update Jarvis (`cd ~/jarvis && git pull && ./install.sh --actualizar`) and build the app again: `~/jarvis-hud/construir-app.sh`.
+2. On the PC, run the install command again.
+
+**Don't turn that protection off for Jarvis:** it looks after the whole computer and has no exceptions for a single program. If it's still blocked, [tell us on GitHub](https://github.com/AlbertoRSR/jarvis/issues). Jarvis keeps working on Telegram.
+
 ## Updating and removing it
 
-**Update:** there's nothing to do. When the server [updates](INSTALL.md#automatic-updates), it builds the new app and the PC switches to it overnight, if you're not using it. It first checks that it arrived intact, and goes back to the previous one if it doesn't start. If you'd rather not wait, tell Jarvis "update the app". Under **Actualizaciones** you choose whether the server updates by itself or tells you first.
+**Update:** there's nothing to do. When the server [updates](INSTALL.md#automatic-updates), it builds the new app and the PC switches to it overnight, if you're not using it. It first checks that it arrived intact, and goes back to the previous one if it doesn't start. If you'd rather not wait, tell Jarvis "update the app". Afterwards he tells you what changed, on Telegram and when the app opens; you can also ask him "what's new?". Under **Actualizaciones** you choose whether the server updates by itself or tells you first.
 
 **Remove:** untick **Arrancar con Windows**, quit the app and paste this into PowerShell:
 

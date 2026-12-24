@@ -87,6 +87,12 @@
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
     uv tool install windows-mcp==0.9.1
   }
-  if (-not (Get-Process 'Jarvis HUD' -ErrorAction SilentlyContinue)) { Start-Process $exe }   # una sola copia
-  Write-Host ("`n" + (T 'Listo. Jarvis se está abriendo; tienes un acceso directo en el escritorio. Windows puede avisar de que no conoce el programa: «Más información» > «Ejecutar de todas formas».' 'Done. Jarvis is opening; there is a shortcut on your desktop. Windows may say it does not know the program: "More info" > "Run anyway".')) -ForegroundColor Green
+  if (-not (Get-Process 'Jarvis HUD' -ErrorAction SilentlyContinue)) {   # una sola copia
+    try { Start-Process $exe -ErrorAction Stop } catch {
+      Fallo ((T 'La app está instalada, pero Windows no la deja abrirse: ' 'The app is installed, but Windows will not let it open: ') + $_.Exception.Message)
+      Write-Host (T "Suele ser el Control inteligente de aplicaciones de Windows 11, que bloquea programas que no conoce. No lo desactives por esto: protege todo el ordenador.`nActualiza Jarvis en el servidor (./instalar.sh --actualizar), prepara la app otra vez (~/jarvis-hud/construir-app.sh) y repite esta orden. Si sigue igual, cuéntalo en https://github.com/AlbertoRSR/jarvis/issues`nMientras tanto, Jarvis sigue funcionando por Telegram." "This is usually Windows 11 Smart App Control, which blocks programs it does not know. Do not turn it off for this: it protects the whole computer.`nUpdate Jarvis on the server (./install.sh --actualizar), build the app again (~/jarvis-hud/construir-app.sh) and repeat this command. If it still fails, tell us at https://github.com/AlbertoRSR/jarvis/issues`nMeanwhile, Jarvis keeps working on Telegram.")
+      return
+    }
+  }
+  Write-Host ("`n" + (T 'Listo. Jarvis se está abriendo; tienes un acceso directo en el escritorio.' 'Done. Jarvis is opening; there is a shortcut on your desktop.')) -ForegroundColor Green
 }

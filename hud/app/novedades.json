@@ -1,0 +1,16 @@
+{
+ "1.7.1": {
+  "es": [
+   "La ventana de Jarvis vuelve a ser transparente, también en ordenadores sencillos: en pequeño ves solo el círculo, y en grande ves tu pantalla detrás. Si la prefieres opaca: icono junto al reloj, Aspecto.",
+   "Cuando le pides que mire tu pantalla, ya puede hacerlo aunque Windows tenga activado el Control inteligente de aplicaciones.",
+   "La app usa el programa base oficial, sin cambiarlo, para que Windows no la bloquee al instalarla o actualizarla.",
+   "Desde ahora, cada vez que me actualice te contaré qué ha cambiado, con palabras normales. También puedes preguntarme «¿qué hay de nuevo?»."
+  ],
+  "en": [
+   "Jarvis' window is see-through again, on simple computers too: small, you only see the circle; large, you see your screen behind it. If you prefer it solid: icon by the clock, Aspecto (Appearance).",
+   "When you ask Jarvis to look at your screen, it now can even if Windows has Smart App Control turned on.",
+   "The app now uses the official base program, unmodified, so that Windows doesn't block it when installing or updating.",
+   "From now on, every time I update I'll tell you what changed, in plain words. You can also ask me \"what's new?\"."
+  ]
+ }
+}

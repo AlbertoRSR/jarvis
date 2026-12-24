@@ -15,6 +15,11 @@ let mcp = null, tunel = null, parado = false, ctx = null, puerta = null, puertoM
 function matar(p) { if (!p || p.exitCode != null) return; try { process.platform === 'win32' ? spawn('taskkill.exe', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true }).on('error', () => p.kill()) : p.kill() } catch { /* ya cerrado */ } }
 const puertoLibre = () => new Promise(r => { const s = require('node:net').createServer(); s.listen(0, '127.0.0.1', () => { const n = s.address().port; s.close(() => r(n)) }) })
 
+// Con el Control inteligente de aplicaciones de Windows 11 activado, la captura rápida de Windows-MCP (dxcam) no puede cargar su pieza
+// sin firmar y falla («No module named 'cv2'»). En esos PC se usa la de siempre, la de Pillow. No cambia nada de Windows: solo lo lee.
+const conControl = () => new Promise(r => require('node:child_process').execFile('reg.exe', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\CI\\Policy', '/v', 'VerifiedAndReputablePolicyState'],
+  { windowsHide: true, timeout: 8000 }, (e, out) => r(!e && /0x1\s*$/.test(String(out).trim()))))
+
 function rutaExe() {
   const cand = [path.join(os.homedir(), '.local', 'bin', 'windows-mcp.exe'), path.join(os.homedir(), '.local', 'bin', 'windows-mcp')]
   return cand.find(p => fs.existsSync(p)) || null
@@ -29,6 +34,7 @@ async function arrancar(c) {
   try { conf = await c.bridge('GET', '/app/windows-mcp', null, 15000) } catch (e) { c.log('manos: sin contraseña del servidor: ' + e.message); return setTimeout(() => arrancar(c), 60000) }
   if (!conf.token) { c.log('manos: el servidor no tiene contraseña para Windows-MCP'); return }
   const puerto = String(conf.puerto || 8770)
+  const captura = await conControl() ? { WINDOWS_MCP_SCREENSHOT_BACKEND: 'pillow' } : {}
   puertoMcp = await puertoLibre()
   if (parado) return
   const mio = ++turno, vale = () => !parado && mio === turno   // si se apaga y se enciende, lo pendiente de antes no cuenta
@@ -43,7 +49,7 @@ async function arrancar(c) {
     mcp = spawn(exe, ['serve', ...(fs.existsSync(cfgMcp) ? ['--config', cfgMcp] : []), '--transport', 'streamable-http', '--host', '127.0.0.1', '--port', String(puertoMcp),
       '--ip-allowlist', '127.0.0.1/32,::1/128', '--exclude-tools', SIN], {
       windowsHide: true, cwd: os.tmpdir(),
-      env: { ...process.env, WINDOWS_MCP_AUTH_KEY: conf.token, ANONYMIZED_TELEMETRY: 'false', WINDOWS_MCP_LANGUAGE: 'auto' }
+      env: { ...process.env, WINDOWS_MCP_AUTH_KEY: conf.token, ANONYMIZED_TELEMETRY: 'false', WINDOWS_MCP_LANGUAGE: 'auto', ...captura }
     })
     let err = ''
     mcp.stderr?.on('data', d => { err = (err + d).slice(-600) })
