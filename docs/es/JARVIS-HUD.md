@@ -62,7 +62,7 @@ Clic izquierdo, muestra u oculta la ventana. Clic derecho, el menú:
 | Escucha de «Hey Jarvis» | Con voz: deja de escuchar la llamada hasta que lo marques o reinicies la app |
 | Dejar que Jarvis use este PC | Permiso para abrir programas y usar ratón y teclado |
 | Avisos y ayudas para juegos | Mira a qué juegas y se aparta a pantalla completa. Apagado de serie |
-| Grabar para entrenar el oído | Con voz: guarda en **tu servidor** trozos de lo que oye el micrófono. Quita la marca si no lo quieres |
+| Grabar para entrenar el oído | Con voz: guarda en **tu servidor** trozos de lo que oye el micrófono, para que distinga mejor cuándo le hablas. Apagado de serie |
 | Sonidos | Pitidos al activarse |
 | Arrancar con Windows | Que se abra sola al encender. Apagado de serie |
 | Abrir registro de errores | El archivo que hay que enseñar si algo falla |

@@ -25,7 +25,7 @@ const DEFAULTS = {
   maxSessionMinutes: 20,
   parkAfterSeconds: 8,         // Jarvis trabajando y nadie habla: cuelga la voz y vuelve con la respuesta
   resumeIdleSeconds: 20,       // al volver con una respuesta, cuelga antes si Tony no contesta
-  recordTraining: true,        // graba el micro (trozos con voz) para entrenar el oído de Jarvis
+  recordTraining: false,       // solo si la persona lo activa: graba el micro (trozos con voz) para entrenar el oído de Jarvis
   pcJarvis: true,              // Jarvis puede usar este PC (nivel 1: abrir apps, webs, teclear, atajos, volumen)
   sounds: true,
   autostart: false,            // solo si la persona lo activa

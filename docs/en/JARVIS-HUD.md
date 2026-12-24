@@ -62,7 +62,7 @@ Left-click shows or hides the window. Right-click opens the menu:
 | Escucha de «Hey Jarvis» | With voice: stops listening for the call until you tick it or restart the app |
 | Dejar que Jarvis use este PC | Permission to open programs and use mouse and keyboard |
 | Avisos y ayudas para juegos | Watches which game you play and moves aside in full screen. Off by default |
-| Grabar para entrenar el oído | With voice: stores pieces of what the microphone hears on **your server**. Untick it if you don't want that |
+| Grabar para entrenar el oído | With voice: stores pieces of what the microphone hears on **your server**, so he learns when you are talking to him. Off by default |
 | Sonidos | Beeps when activated |
 | Arrancar con Windows | Open at startup. Off by default |
 | Abrir registro de errores | The file to show when something fails |

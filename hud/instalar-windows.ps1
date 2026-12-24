@@ -63,6 +63,7 @@
   Remove-Item (Join-Path $datos 'sesion.json') -ErrorAction SilentlyContinue   # la acaba de cerrar el instalador: no es un bloqueo
   $alEncender = (Read-Host (T '¿Quieres que Jarvis se abra solo al encender el ordenador? Mejor di que no hasta ver que va bien; se cambia en su icono, junto al reloj (s/n) [n]' 'Open Jarvis by itself when the computer starts? Better say no until you see it runs well; you can change it from its icon by the clock (y/n) [n]')) -match '^[sSyY]'
   if (Test-Path $cfg) { Copy-Item $cfg "$cfg.bak" -Force; $c = Get-Content $cfg -Raw | ConvertFrom-Json }
+  if (-not $c.PSObject.Properties['efectos3d']) { $c | Add-Member -NotePropertyName recordTraining -NotePropertyValue $false -Force }   # venía encendido de serie: grabar el micrófono, solo si se pide
   foreach ($k in @{ host = $servidor; user = $usuario; remoteBridgePort = $puerto; identityFile = $llave; autostart = $alEncender; efectos3d = $false }.GetEnumerator()) { $c | Add-Member -NotePropertyName $k.Key -NotePropertyValue $k.Value -Force }
   [IO.File]::WriteAllText($cfg, ($c | ConvertTo-Json -Depth 8))   # UTF-8 sin BOM
   $w = New-Object -ComObject WScript.Shell
