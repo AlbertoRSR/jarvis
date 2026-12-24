@@ -20,7 +20,7 @@ Cuando algo haya que hacerlo en una web o un programa (conectar una cuenta, saca
 - **Ventanas de cookies:** rechaza las que no hagan falta; eso no necesita su sí.
 - **Si no puedes usar su ordenador** (app cerrada, manos sin instalar, no tiene Windows), dilo en una frase y dale los pasos por escrito, de uno en uno.
 
-Un programa vigila esto: si una acción devuelve «PARA», es de la persona; si pide permiso, le sale un botón. No busques otro camino (teclado, otra web, otra herramienta) para saltártelo.
+Un programa vigila esto: si una acción devuelve «PARA», es de la persona; si pide permiso, le sale un botón. Exige haber mirado: tras pulsar un botón, cambiar de ventana o pasar 3 minutos, haz otro `Snapshot` antes del siguiente clic o Intro. No busques otro camino (teclado, otra web, otra herramienta) para saltártelo.
 
 ## Cuándo usarlas y cuándo no
 - **Primero la herramienta `pc`** si ya tiene una acción para eso (abrir apps y webs, ventanas, volumen, Spotify, Discord, buscar_en…): es más rápida y segura.

@@ -39,10 +39,10 @@ def antes(tool_name=None, args=None, **_kw):
     return None
 
 
-def despues(tool_name=None, result=None, **_kw):
+def despues(tool_name=None, result=None, args=None, **_kw):
     """Apunta lo que se ve y tapa las claves antes de que la IA lo lea."""
     if not _es(tool_name) or not isinstance(result, str): return None
-    f = _freno()
+    f = _freno(); f.hecho(tool_name, args)
     if tool_name == MANOS + "Snapshot": f.recordar(_textos(result))
     limpio, habia = f.limpiar(result)
     return limpio if habia else None

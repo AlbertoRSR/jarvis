@@ -79,7 +79,7 @@ def llamar(nombre, args):
     if nombre == "EstadoDelPC":
         ok = herramientas()[1]; return {"content": [{"type": "text", "text": "Sí: la app está abierta y puedes usar el ordenador." if ok else CERRADA}]}
     if nombre in FUERA: return {"content": [{"type": "text", "text": "Esa herramienta no está permitida."}], "isError": True}
-    que, por = freno.decidir(nombre, args)   # lo que hace siempre la persona se para también aquí, por si el gancho fallara
+    que, por = freno.decidir(nombre, args, 900)   # 15 min: el sí de la persona puede tardar; lo que hace siempre la persona se para también aquí, por si el gancho fallara
     if que == "no": return {"content": [{"type": "text", "text": "PARA: " + por + "."}], "isError": True}
     if nombre in freno.ACTUAN: freno.avisar()
     try:
@@ -88,6 +88,7 @@ def llamar(nombre, args):
         return {"content": [{"type": "text", "text": f"ERROR: {e}"}], "isError": True}
     except Exception:
         return {"content": [{"type": "text", "text": CERRADA + (" Lo último puede haberse hecho: míralo antes de repetir." if nombre in freno.ACTUAN else "")}], "isError": True}
+    freno.hecho(nombre, args)
     clave = False
     for b in r.get("content", []):
         if b.get("type") == "text":
