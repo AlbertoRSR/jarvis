@@ -9,7 +9,6 @@ from pathlib import Path
 
 BASE = Path.home() / ".cache" / "jarvis-docs"
 INDICE, COMANDOS, LATIDO = BASE / "indice.json", BASE / "comandos-app.jsonl", BASE / "app-latido"
-CHATS = ["programador", "proyecto"]  # los de programas/sesiones-claude/sesiones.py
 
 
 # Frases de ejemplo para la pestaña «Qué sé hacer» de la app (0.9.18).
@@ -18,7 +17,7 @@ EJEMPLOS = {"mapa_documentos": ["Enséñame en el mapa el informe del presupuest
 SCHEMA = {
     "name": "mapa_documentos",
     "description": (
-        "El mapa de documentos de TODOS los proyectos de Tony (los de PROYECTOS en hud/server/documentos.py), que él ve en su PC como burbujas en 3D dentro de la app Jarvis HUD. Úsalo cuando "
+        "El mapa de documentos de TODOS los proyectos de Tony (Jarvis, sus agentes, cada carpeta de ~/proyectos y sus documentos), que él ve en su PC dentro de la app Jarvis HUD. Úsalo cuando "
         "quiera VER o encontrar archivos («enséñame los archivos de MiProyecto», «llévame al plan del proyecto», «¿dónde "
         "está el SOUL?», «abre el mapa»), o ver sus chats de Claude Code en pantalla. Acciones:\n"
         "- buscar: busca por nombre (q) y devuelve ids y dónde están. No mueve nada.\n"
@@ -37,7 +36,7 @@ SCHEMA = {
             "q": {"type": "string", "description": "buscar: parte del nombre del archivo o carpeta."},
             "id": {"type": "string", "description": "resumen, mostrar: id del nodo (de buscar o resumen), p. ej. «proyecto» o «proyecto:r0/PLAN.md»."},
             "texto": {"type": "string", "description": "mostrar, inicio: frase corta que verá Tony en el mapa (p. ej. «Estos son los archivos de MiProyecto»)."},
-            "chat": {"type": "string", "enum": CHATS, "description": "abrir_chats: qué chat abrir (opcional)."},
+            "chat": {"type": "string", "description": "abrir_chats: qué chat abrir, con el nombre que sale en su lista (opcional)."},
         },
         "required": ["accion"],
         "additionalProperties": False,
@@ -78,7 +77,7 @@ def handle(args, **_kw):
     if accion in ("mostrar", "inicio", "abrir_chats") and not _app_abierta():
         return "ERROR: la app Jarvis HUD no está abierta (o no está conectada) en el PC de Tony ahora mismo."
     if accion == "abrir_chats":
-        chat = args.get("chat") if args.get("chat") in CHATS else None
+        chat = str(args.get("chat") or "")[:40] or None
         _orden({"tipo": "chats", "chat": chat}); return json.dumps({"ok": True, "abierto": chat or "lista de chats"})
     if accion == "inicio":
         _orden({"tipo": "mapa", "accion": "inicio", "texto": str(args.get("texto") or "")[:140]}); return json.dumps({"ok": True})

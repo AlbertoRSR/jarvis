@@ -1,6 +1,6 @@
 # Jarvis HUD: the PC app
 
-Jarvis' window on your Windows computer. Use it to talk to him, see your agenda and important email at a glance, and let him use the computer for you.
+Jarvis' window on your Windows computer. Use it to talk to him, see your agenda, your documents and what your agents are doing at a glance, and let him use the computer for you.
 
 It's the same Jarvis as on Telegram: what you tell him in one place he knows in the other. To install it: [The Windows app](INSTALL.md#8-the-windows-app). The app's own menus are in Spanish; the Spanish label is in brackets below.
 
@@ -20,11 +20,24 @@ It doesn't open by itself at startup unless you ask for it (**Arrancar con Windo
 |---|---|---|
 | **Window** | Everyday use: chat, agenda, email and tasks | This is how it opens |
 | **Small** | A circle in the corner, always at hand | **Pequeño** button or `Ctrl+Alt+J` |
-| **Large** | Fills the screen | **Grande** button or `Ctrl+Alt+G`; `Esc` to go back |
+| **Large** | The whole screen, taskbar included | **Grande** button or `Ctrl+Alt+G` |
 
-When small, click the circle to talk or double-click to enlarge it. Drag the bar at the top to move it.
+When small, click the circle to talk or double-click to enlarge it. Drag the bar at the top to move it. Leave **large** with `Esc` or the **Salir de grande** button at the top right; `Alt+Tab` keeps working.
 
-![Small size](../img/hud-pequeno.png)
+![Large size](../img/hud-grande.png)
+
+## The tabs
+
+They open inside the window, at any size. The little button next to each one moves it to its own window.
+
+- **Mapa (map):** your documents on the server. The folders in `~/proyectos`, whatever your agents produce and your `Documents` folder show up by themselves. Search, read, edit text files, download and open them on the PC. Jarvis can take you there: "show me the kitchen budget".
+- **Chats:** your Claude Code chats on the server and your agents, such as the Programmer. They appear by themselves; write to them from there.
+- **Oficina (office):** who works for you, what they're doing now, what needs you and what's finished. Click someone to see their card and talk to them. There's a fly; it does nothing useful.
+- **Qué sé hacer (what I can do):** everything you can ask, with examples.
+
+![The document map](../img/hud-mapa.png)
+
+![The office](../img/hud-oficina.png)
 
 ## Talking to him
 
@@ -55,9 +68,8 @@ Left-click shows or hides the window. Right-click opens the menu:
 | Mostrar / ocultar | Show or hide the window |
 | Hablar con Jarvis | Starts voice, or takes you to the chat if there's no voice |
 | Cambiar tamaño | Switches between small and window |
-| Chats de Claude Code | Your Claude Code chats on the server, such as the Programmer |
-| Qué sé hacer | Everything you can ask, with examples |
-| Efectos 3D | 3D effects, see below. Off by default |
+| Oficina, Mapa, Chats, Qué sé hacer | Open those tabs |
+| Aspecto | The look: automatic, full or light ([see below](#full-or-light)) |
 | Salir del modo seguro | Leave safe mode; only shown if the app didn't close properly last time |
 | Escucha de «Hey Jarvis» | With voice: stops listening for the call until you tick it or restart the app |
 | Dejar que Jarvis use este PC | Permission to open programs and use mouse and keyboard |
@@ -76,13 +88,20 @@ Left-click shows or hides the window. Right-click opens the menu:
 | `Ctrl+Alt+J` | Small or window |
 | `Ctrl+Alt+G` | Large |
 | `Ctrl+Alt+H` | Claude Code chats |
-| `Ctrl+Alt+O` · `Ctrl+Alt+M` | Office and map (with 3D effects) |
+| `Ctrl+Alt+O` · `Ctrl+Alt+M` | Office and map |
 
-## 3D effects
+## Full or light
 
-By default the app runs in **light mode**: simple drawing that doesn't use the graphics card. Everything works the same.
+The app has two looks, and **does the same with both**:
 
-3D effects add a particle core, an office with your team of agents and a map of your documents. **Turn them on only if your PC has a good graphics card:** on a basic one they can stutter or even freeze Windows. When you turn them on, the app restarts and measures the first seconds; if they run badly, it goes back to light mode by itself.
+- **Full (completo):** in 3D. A particle core, an office you can move around and the map as a constellation.
+- **Light (ligero):** simple drawing that doesn't use the graphics card.
+
+**It chooses by itself.** With a dedicated graphics card, at least 3 GB of graphics memory and an up-to-date driver, you get the full look. With integrated graphics, or when it isn't sure, you get the light one. When it opens in 3D it measures the first seconds; if they run badly, it goes back to light by itself and tells you.
+
+To change it: icon by the clock → **Aspecto**. On a basic PC, 3D can stutter or even freeze Windows.
+
+![The office in 3D](../img/hud-oficina-3d.png)
 
 ## If it's slow or freezes
 

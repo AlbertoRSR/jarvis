@@ -36,9 +36,6 @@ contextBridge.exposeInMainWorld('jarvis', {
   flyMemory: { load: id => ipcRenderer.invoke('fly:load', id), save: (id, data) => ipcRenderer.invoke('fly:save', id, data) },
   setTalking: v => ipcRenderer.send('hud:talking', !!v),
   onJarvisTalking: fn => ipcRenderer.on('jarvis-talking', (_e, v) => fn(v)),
-  openBrain: () => ipcRenderer.send('brain:toggle'),
-  closeBrain: () => ipcRenderer.send('brain:close'),
-  lastCrisis: () => ipcRenderer.invoke('fly:last-crisis'),
   // mapa de documentos y chats de Claude Code (0.9.9)
   docs: {
     lista: (id, p) => ipcRenderer.invoke('docs:lista', id, p),
@@ -81,12 +78,12 @@ contextBridge.exposeInMainWorld('jarvis', {
     mover: (id, donde) => ipcRenderer.send('paneles:mover', id, donde),
     muelle: rect => ipcRenderer.send('paneles:muelle', rect)
   },
+  viva: () => ipcRenderer.send('hud:viva'),
+  oficina: () => ipcRenderer.invoke('hud:oficina'),
+  pide3d: que => ipcRenderer.send('hud:pide3d', que),
+  abrirChat: c => ipcRenderer.send('chats:abrir-uno', c),
   efectos: d => ipcRenderer.send('hud:efectos', d),
   raton: sobre => ipcRenderer.send('hud:raton', !!sobre),
   sistema: () => ipcRenderer.invoke('hud:sistema'),
   nucleo: d => ipcRenderer.send('hud:nucleo', d)
 })
-// Ventana del cerebro: el proceso principal manda un MessagePort a la oficina y otro a la ventana del cerebro;
-// se pasan a la página con window.postMessage (los puertos no cruzan contextBridge).
-ipcRenderer.on('fly:port', e => window.postMessage({ type: 'fly-port' }, '*', e.ports))
-ipcRenderer.on('fly:viewer-off', () => window.postMessage({ type: 'fly-viewer-off' }, '*'))

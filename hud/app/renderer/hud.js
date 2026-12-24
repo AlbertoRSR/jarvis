@@ -1175,8 +1175,8 @@ async function refreshPanels() {
   panelsBusy = true
   try {
     const st = await window.jarvis.status()
-    fill('pAgenda', st.agenda.items, e => [when(e.start), e.title, e.where], 'Nada en los próximos 7 días')
-    fill('pMail', st.mail.items, m => [m.box, m.subject || '(sin asunto)', m.from], 'Nada importante sin leer')
+    fill('pAgenda', st.agenda.items, e => [when(e.start), e.title, e.where], st.agenda.vacio || 'Nada en los próximos 7 días')
+    fill('pMail', st.mail.items, m => [m.box, m.subject || '(sin asunto)', m.from], st.mail.vacio || 'Nada importante sin leer')
     const names = { ceo: 'CEO', investigador: 'INV', marketing: 'MKT', programador: 'PROG', disenador: 'DIS', abogado: 'ABO', becario: 'BEC', periodista: 'PER', economista: 'ECO', revisor: 'REV', mauricio: 'MAU', becario_mauricio: 'BEC·M' }
     fill('pTeam', (st.team.items || []).slice(0, 8), t => [names[t.who] || t.who, t.title, '', t.status], 'Sin tareas en marcha')
     $('ageAgenda').textContent = ago(st.agenda); $('ageMail').textContent = ago(st.mail); $('ageTeam').textContent = ago(st.team)
@@ -1190,7 +1190,8 @@ window.jarvis.prefs().then(p => {
 }).catch(() => {})
 
 setState('boot')
-line('sys', '·', 'Jarvis HUD v0.5 · arrancando')
+line('sys', '·', 'Jarvis HUD · arrancando')
+if (window.jarvis.viva) setInterval(() => window.jarvis.viva(), 2000) // «sigo viva»: si calla en grande, la app deja libre la pantalla
 
 // ------------------------------------------------------------------ grabación para entrenar el oído (paso 2)
 if (window.Recorder) {

@@ -152,7 +152,6 @@ npm run pack:win                          # crea dist/Jarvis HUD-win32-x64/
 
 Copia la carpeta `dist/Jarvis HUD-win32-x64` a tu PC (por ejemplo con `scp`, ver el apartado 8) y abre `Jarvis HUD.exe`.
 
-> La oficina 3D incluye una mosca 3D que usa datos grandes de otro proyecto (`assets/conectoma.bin.gz`, `atlas.json.gz`, `regiones.json.gz`), que no van en el repositorio. Sin ellos la oficina funciona, pero sin la mosca.
 
 ### 7.3 Configurar la app
 
@@ -278,7 +277,7 @@ Abre esa dirección en el móvil (con Tailscale activo) y añádela a la pantall
 | Oído y juez de voz | Distingue si una frase iba para Jarvis | whisper.cpp + entorno de Python (ver abajo) + `jarvis-oido-whisper`, `jarvis-oido-directo` (y `jarvis-oido-sombra` para pruebas) |
 | Periódico | Periódico personal en PDF cada mañana | Edita `~/proyectos/periodico/SECCIONES.md` + `systemctl --user enable --now periodico.timer` |
 | Youtuber | Resúmenes en PDF de vídeos | `GEMINI_API_KEY` y `ANTHROPIC_API_KEY` en `.env` (Gemini ve el vídeo y Claude redacta) |
-| Chats de Claude Code | Jarvis habla con tus chats de Claude Code | [Claude Code](https://claude.com/claude-code) instalado; tus chats en `programas/sesiones-claude/sesiones.py` (CHATS) y en el mapa (`hud/server/documentos.py`); chat de mantenimiento siempre vivo con `claude-general.service` |
+| Chats de Claude Code | Jarvis habla con tus chats de Claude Code | [Claude Code](https://claude.com/claude-code) instalado. Tus chats y agentes salen solos; chat de mantenimiento siempre vivo con `claude-general.service` |
 | Taller y misiones | Jarvis encarga programas y objetivos largos a tu motor de agentes | Un motor instalado y con sesión iniciada ([INSTALACION.md](INSTALACION.md), «Motores de los agentes»). Las misiones que usan el PC van con Claude Code; con otro motor las hace el propio Jarvis; scripts en `~/mantenimiento-jarvis/taller/`; el control de límites (`limite-claude`, `guardar-limites`) evita agotar tu suscripción |
 | Discord y Spotify en el PC | Silenciar, llamar, música | Crea tu app en Discord/Spotify y guarda sus datos con `herramientas/poner-claves-apps.sh discord` o `spotify` |
 | Vigía | Vigila que los servicios sigan vivos y avisa | Revisa `hud/vigia/vigia.sh` + `systemctl --user enable --now vigia.service` |

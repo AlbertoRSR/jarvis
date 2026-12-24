@@ -6,7 +6,7 @@
   "main": "main.js",
   "license": "MIT",
   "scripts": {
-    "check": "node --check main.js && node --check preload.js && node --check renderer/hud.js && node --check renderer/capacidades.js && node --check pc.js && node --check discord.js && node --check manos.js && node --check manos_puerta.js && node --check ligero.js && node --check renderer/ligero-ui.js && node --check renderer/wake.js && node --check renderer/live.js && node --check renderer/core.js && node --check renderer/sounds.js && node --check renderer/flybrain.js && node --check renderer/flyworker-glue.js && node --check renderer/office-app.js && node --check renderer/brain-app.js && node --check renderer/fly3d.js && node --check renderer/flyworker-glue.js",
+    "check": "node --check main.js && node --check preload.js && node --check renderer/hud.js && node --check renderer/capacidades.js && node --check pc.js && node --check discord.js && node --check manos.js && node --check manos_puerta.js && node --check ligero.js && node --check renderer/mapa2d.js && node --check renderer/oficina2d.js && node --check renderer/ligero-ui.js && node --check renderer/wake.js && node --check renderer/live.js && node --check renderer/core.js && node --check renderer/sounds.js && node --check renderer/office-app.js && node --check renderer/fly3d.js",
     "pack:win": "electron-packager . \"Jarvis HUD\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=^/dist --ignore=^/tools"
   },
   "dependencies": {

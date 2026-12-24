@@ -62,9 +62,20 @@
   $cfg = Join-Path $datos 'config.json'; $c = [pscustomobject]@{}
   Remove-Item (Join-Path $datos 'sesion.json') -ErrorAction SilentlyContinue   # la acaba de cerrar el instalador: no es un bloqueo
   $alEncender = (Read-Host (T '¿Quieres que Jarvis se abra solo al encender el ordenador? Mejor di que no hasta ver que va bien; se cambia en su icono, junto al reloj (s/n) [n]' 'Open Jarvis by itself when the computer starts? Better say no until you see it runs well; you can change it from its icon by the clock (y/n) [n]')) -match '^[sSyY]'
+  # Qué gráfica hay: con una buena, la app sale completa (3D); si no, o si hay dudas, ligera. Lo decide la app (ligero.js); aquí solo se apunta.
+  $grafica = $null
+  try {
+    $mem = @{}; Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0*' -ErrorAction SilentlyContinue |
+      ForEach-Object { if ($_.DriverDesc -and $_.'HardwareInformation.qwMemorySize') { $mem[$_.DriverDesc] = [double]$_.'HardwareInformation.qwMemorySize' } }
+    $tar = @(Get-CimInstance Win32_VideoController | ForEach-Object {
+      $b = $mem[$_.Name]; if (-not $b) { $b = [double]$_.AdapterRAM }
+      [pscustomobject]@{ nombre = $_.Name; memoria_gb = [math]::Round($b / 1GB, 1); controlador = $(if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd') } else { '' }) } })
+    $grafica = [pscustomobject]@{ tarjetas = $tar; ram_gb = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) }
+    Write-Host ((T 'Gráfica: ' 'Graphics: ') + (($tar | ForEach-Object { $_.nombre }) -join ', '))
+  } catch { $grafica = $null }   # sin ese dato, la app la mira ella
   if (Test-Path $cfg) { Copy-Item $cfg "$cfg.bak" -Force; $c = Get-Content $cfg -Raw | ConvertFrom-Json }
   if (-not $c.PSObject.Properties['efectos3d']) { $c | Add-Member -NotePropertyName recordTraining -NotePropertyValue $false -Force }   # venía encendido de serie: grabar el micrófono, solo si se pide
-  foreach ($k in @{ host = $servidor; user = $usuario; remoteBridgePort = $puerto; identityFile = $llave; autostart = $alEncender; efectos3d = $false }.GetEnumerator()) { $c | Add-Member -NotePropertyName $k.Key -NotePropertyValue $k.Value -Force }
+  foreach ($k in @{ host = $servidor; user = $usuario; remoteBridgePort = $puerto; identityFile = $llave; autostart = $alEncender; grafica = $grafica }.GetEnumerator()) { $c | Add-Member -NotePropertyName $k.Key -NotePropertyValue $k.Value -Force }
   [IO.File]::WriteAllText($cfg, ($c | ConvertTo-Json -Depth 8))   # UTF-8 sin BOM
   $w = New-Object -ComObject WScript.Shell
   foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) { $l = $w.CreateShortcut((Join-Path $d 'Jarvis.lnk')); $l.TargetPath = $exe; $l.WorkingDirectory = $app; $l.Save() }

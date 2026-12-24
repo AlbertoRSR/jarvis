@@ -5,7 +5,7 @@
   const J = window.jarvis
   if (!J?.paneles) return // móvil u otra versión: nada que hacer
   const $ = id => document.getElementById(id)
-  const PANELES = [['mapa', 'Mapa'], ['chats', 'Chats'], ['oficina', 'Oficina'], ['capacidades', 'Qué sé hacer']].filter(([id]) => !window.LIGERO || !['mapa', 'oficina'].includes(id))   // las de 3D, con los efectos activados
+  const PANELES = [['mapa', 'Mapa'], ['chats', 'Chats'], ['oficina', 'Oficina'], ['capacidades', 'Qué sé hacer']]
   let estado = { abiertos: [], prefs: {} }
 
   function pintar() {
@@ -44,7 +44,7 @@
   // ------------------------------------------------ modo grande
   const grande = () => document.body.classList.contains('grande')
   $('btnGrande').addEventListener('click', () => window.ponerModo(grande() ? 'expanded' : 'grande'))
-  addEventListener('hud-modo', e => { $('btnGrande').setAttribute('aria-pressed', String(e.detail === 'grande')); raton(true); requestAnimationFrame(medir) })
+  addEventListener('hud-modo', e => { $('btnGrande').setAttribute('aria-pressed', String(e.detail === 'grande')); $('btnGrande').textContent = e.detail === 'grande' ? '✕ Salir de grande (Esc)' : '⛶ Grande'; raton(true); requestAnimationFrame(medir) })
   J.onCommand(c => {
     if (c === 'grande') window.ponerModo('grande')
     if (c === 'normal') window.ponerModo('expanded')
@@ -57,7 +57,7 @@
   addEventListener('mousemove', e => {
     if (!grande() || document.body.classList.contains('con-panel')) return raton(true)
     const el = document.elementFromPoint(e.clientX, e.clientY)
-    raton(!!el?.closest('.bar, .panel, #log, canvas, .btn, .tab, #labelBig'))
+    raton(!!el?.closest('.bar, .panel, #log, #chat, canvas, .btn, .tab, #labelBig'))
   })
 
   // ------------------------------------------------ cifras del PC y relojes

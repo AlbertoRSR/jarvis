@@ -19,18 +19,59 @@ PROYECTOS = f"{HOME}/.claude/projects"
 HERMES = f"{HOME}/.local/bin/hermes"
 REGISTRO = f"{HOME}/.local/share/sesiones-claude/registro.log"
 TMUX_SOCKETS = ["default", "jarvisgeneral"]  # sockets de tmux donde buscar tus chats
-# Tus chats de Claude Code. Cada uno se reconoce por su carpeta de trabajo (no cambia aunque la sesión se reinicie).
-# «otros» son las formas en que se lo puedes pedir a Jarvis; «para», de qué se encarga (Jarvis lo usa para elegir).
-CHATS = {
-    "programador": {"nombre": "Programador de Jarvis", "cwd": f"{HOME}/proyectos/agentes/programador",  # lo crea el instalador; en directo: jarvis-programador
-                    "otros": ["jarvis-general", "programador", "mantenimiento", "el chat de mantenimiento"],
-                    "para": "Mantiene y programa a Jarvis: su configuración, la app de voz, el oído, los complementos."},
-    # Ejemplo: un chat por proyecto
-    "proyecto": {"nombre": "chat de mi proyecto", "cwd": f"{HOME}/proyectos/mi-proyecto",
-                 "otros": ["proyecto", "mi proyecto"], "para": "Programa y documenta mi proyecto."},
-}
+AGENTES = f"{HOME}/proyectos/agentes"
+JARVIS = f"{HOME}/jarvis-casa"   # la conversación del propio Jarvis (modo suscripción): esa es la ventana principal, no un chat más
 
 
+def _donde_era(ruta):
+    """(carpeta, nombre) de un registro de conversación escrita en la terminal; None si no lo es."""
+    cwd = nombre = None
+    try:
+        with open(ruta, encoding="utf-8", errors="replace") as fh:
+            for i, l in enumerate(fh):
+                if i > 80 or (cwd and nombre): break
+                try: e = json.loads(l)
+                except ValueError: continue
+                if e.get("cwd") and e.get("entrypoint") == "cli": cwd = cwd or e["cwd"]
+                nombre = nombre or e.get("customTitle") or e.get("agentName")
+    except OSError:
+        return None
+    return (cwd, nombre) if cwd else None
+
+
+def descubrir():
+    """Tus chats, sin configurar nada: tus agentes (el Programador y los demás), los que tengas abiertos ahora y los del último mes.
+    Cada chat se reconoce por su carpeta de trabajo."""
+    out, vistos = {}, {JARVIS}
+
+    def pon(cwd, nombre, para, otros=(), **mas):
+        if not cwd or cwd in vistos: return
+        vistos.add(cwd); base = re.sub(r"[^a-z0-9]+", "-", norm(nombre)).strip("-")[:32] or "chat"; clave, n = base, 2
+        while clave in out: clave = f"{base}-{n}"; n += 1
+        out[clave] = {"nombre": nombre, "cwd": cwd, "otros": list(otros), "para": para, **mas}
+    for f in sorted(glob.glob(f"{AGENTES}/*/.agente/ficha.json")):
+        try: d = json.load(open(f))
+        except (OSError, ValueError): continue
+        n = d.get("nombre") or f.split("/")[-3]; TMUX_SOCKETS.append(f"jarvis-chat-{n}")
+        pon(f"{AGENTES}/{n}", n.replace("-", " ").capitalize(), d.get("para") or "Agente tuyo", ["mantenimiento", "el chat de mantenimiento"] if n == "programador" else (), agente=n)
+    abiertas = []
+    for f in glob.glob(f"{SESIONES}/*.json"):
+        try: d = json.load(open(f))
+        except (OSError, ValueError): continue
+        if d.get("kind") == "interactive" and vivo(d.get("pid")): abiertas.append(d)
+    for d in sorted(abiertas, key=lambda d: -d.get("updatedAt", 0)):
+        cwd = d.get("cwd") or ""; pon(cwd, d.get("name") or os.path.basename(cwd) or "Chat", "En " + cwd.replace(HOME, "~"))
+    recientes = []
+    for c in glob.glob(f"{PROYECTOS}/*/"):
+        r = max(glob.glob(c + "*.jsonl"), key=os.path.getmtime, default=None)
+        if r and time.time() - os.path.getmtime(r) < 30 * 86400: recientes.append(r)
+    for r in sorted(recientes, key=os.path.getmtime, reverse=True)[:40]:
+        d = _donde_era(r)
+        if d and os.path.isdir(d[0]) and len(out) < 40: pon(d[0], d[1] or os.path.basename(d[0]) or "Chat", "En " + d[0].replace(HOME, "~"))
+    return out
+
+
+CHATS = {}
 if os.environ.get("SESIONES_PRUEBA_CWD"):  # solo para pruebas: un chat de usar y tirar
     CHATS["prueba"] = {"nombre": "chat de prueba", "cwd": os.environ["SESIONES_PRUEBA_CWD"], "otros": [], "para": "pruebas"}
     TMUX_SOCKETS.append("prueba")
@@ -51,6 +92,16 @@ def vivo(pid):
 
 def norm(s):
     return re.sub(r"[^a-z0-9 ]", "", s.lower().replace("-", " ")).strip()
+
+
+CHATS.update({k: v for k, v in descubrir().items() if k not in CHATS})
+
+
+def registro(clave):
+    """El último registro de ese chat, aunque ya esté cerrado."""
+    f = ficha(clave)
+    if f: return transcript(f)
+    return max(glob.glob(f"{PROYECTOS}/{re.sub(r'[^A-Za-z0-9]', '-', CHATS[clave]['cwd'])}/*.jsonl"), key=os.path.getmtime, default=None)
 
 
 def buscar_chat(nombre):
@@ -144,12 +195,13 @@ def listar():
     out = []
     for clave, c in CHATS.items():
         f = ficha(clave)
-        item = {"chat": clave, "nombre": c["nombre"], "para_que": c["para"], "abierto": bool(f)}
-        if f:
-            ent = ultimas_entradas(transcript(f))
+        item = {"chat": clave, "nombre": c["nombre"], "para_que": c["para"], "abierto": bool(f), "agente": bool(c.get("agente"))}
+        ruta = registro(clave)
+        if ruta:
+            ent = ultimas_entradas(ruta, 3_000_000 if f else 600_000)
             hum = [e for e in ent if es_humano(e)]
             resp = respuestas(ent)
-            item.update({"ocupado": f.get("status") == "busy",
+            item.update({"ocupado": bool(f) and f.get("status") == "busy",
                          "ultimo_mensaje_recibido": hora(ts(hum[-1])) if hum else None,
                          "minutos_desde_ultimo_mensaje": round((time.time() - ts(hum[-1])) / 60) if hum else None,
                          "ultimo_mensaje_texto": corta(texto_de(hum[-1]), 160) if hum else None,
@@ -162,14 +214,28 @@ ARTEFACTO = re.compile(r"https://claude\.ai/(?:artifact|public/artifacts)/[A-Za-
 PEER = re.compile(r"<cross-session-message[^>]*>(.*?)</cross-session-message>", re.S)
 
 
+def turnos_de_agente(clave, n=40):
+    """Un agente que trabaja con Codex o Gemini, o que aún no ha hablado: sus encargos y respuestas."""
+    out = []
+    for r in sorted(glob.glob(f"{CHATS[clave]['cwd']}/.agente/respuestas/*.json"))[-n:]:
+        try: d = json.load(open(r))
+        except (OSError, ValueError): continue
+        for quien, texto, cuando in (("jarvis", d.get("mensaje"), d.get("inicio")), ("chat", d.get("respuesta") or d.get("error"), d.get("fin"))):
+            if not texto: continue
+            try: t = datetime.strptime(cuando, "%Y-%m-%d %H:%M:%S")
+            except (TypeError, ValueError): t = datetime.fromtimestamp(os.path.getmtime(r))
+            out.append({"quien": quien, "t": t.timestamp(), "hora": t.strftime("%d/%m %H:%M"), "texto": str(texto)[:12000], "artefactos": sorted(set(ARTEFACTO.findall(str(texto))))})
+    return out
+
+
 def conversacion(clave, n=40):
     """Los últimos turnos legibles (Tony, Jarvis o compañeros, y el chat), con los artefactos que aparecen."""
-    f = ficha(clave)
-    if not f:
-        return {"error": f"el {CHATS[clave]['nombre']} no está abierto ahora"}
+    f = ficha(clave) or {}; ruta = registro(clave)
+    if not ruta:
+        return {"chat": clave, "nombre": CHATS[clave]["nombre"], "ocupado": False, "turnos": turnos_de_agente(clave, n)}
     turnos, ventana = [], 6_000_000
     while True:  # hacia atrás hasta tener n turnos (hay registros llenos de salidas enormes de herramientas)
-        entradas = ultimas_entradas(transcript(f), ventana)
+        entradas = ultimas_entradas(ruta, ventana)
         if sum(1 for e in entradas if (e.get("type") == "assistant" and texto_de(e).strip()) or es_humano(e)) >= n or ventana >= 120_000_000:
             break
         ventana *= 3
@@ -214,12 +280,10 @@ TITULO_CERCA = re.compile(rb'title\\?"\s*:\s*\\?"([^"\\]{2,120})')
 
 def artefactos(clave):
     """Todos los artefactos que han salido en el chat (texto y resultados de herramientas), el último primero."""
-    f = ficha(clave)
-    if not f:
-        return {"error": f"el {CHATS[clave]['nombre']} no está abierto ahora"}
+    ruta = registro(clave)
     try:
-        datos = open(transcript(f), "rb").read()
-    except OSError:
+        datos = open(ruta, "rb").read()
+    except (OSError, TypeError):
         return {"chat": clave, "artefactos": []}
     try:
         oficiales = json.load(open(CACHE_ARTEFACTOS)).get("artefactos", {})
@@ -245,10 +309,10 @@ def artefactos(clave):
 
 
 def leer(clave, n=3):
-    f = ficha(clave)
-    if not f:
-        return {"error": f"el {CHATS[clave]['nombre']} no está abierto ahora"}
-    resp = respuestas(ultimas_entradas(transcript(f)))[-n:]
+    f = ficha(clave) or {}; ruta = registro(clave)
+    if not ruta:
+        return {"chat": clave, "ocupado": False, "respuestas": [{"hora": t["hora"], "texto": corta(t["texto"], 3000)} for t in turnos_de_agente(clave) if t["quien"] == "chat"][-n:]}
+    resp = respuestas(ultimas_entradas(ruta))[-n:]
     return {"chat": clave, "ocupado": f.get("status") == "busy",
             "respuestas": [{"hora": hora(t), "texto": corta(x, 3000)} for t, x in resp]}
 
@@ -290,8 +354,12 @@ def por_terminal(f, texto):
 
 def enviar(clave, texto, via="voz", respaldo=False):
     f = ficha(clave)
+    if not f and CHATS[clave].get("agente"):   # un agente no necesita estar abierto: se despierta con el encargo y, al acabar, avisa por Telegram
+        p = subprocess.run([sys.executable, f"{HOME}/.local/share/jarvis-agentes/agentes.py", "enviar", CHATS[clave]["agente"], "--esperar", "0", "--", texto], capture_output=True, text=True, timeout=60)
+        if p.returncode: return {"error": (p.stderr.strip().splitlines() or ["no he podido mandárselo"])[-1].removeprefix("ERROR: ")[:300]}
+        return {"enviado": True, "chat": clave, "nombre": CHATS[clave]["nombre"], "por": "encargo", "desde": round(time.time(), 3), "estaba_ocupado": False}
     if not f:
-        return {"error": f"el {CHATS[clave]['nombre']} no está abierto ahora"}
+        return {"error": f"«{CHATS[clave]['nombre']}» está cerrado. Para seguirlo, ábrelo en el servidor: cd {CHATS[clave]['cwd']} && claude --continue"}
     if texto.startswith("[Aviso de Jarvis]"):  # aviso automático (p. ej. Tony editó un archivo en la app): va tal cual
         sobre = texto
     else:

@@ -14,7 +14,7 @@ BASE = Path.home() / ".cache" / "jarvis-docs"
 COMANDOS, LATIDO, RESULTADOS = BASE / "comandos-app.jsonl", BASE / "app-latido", BASE / "resultados"
 ACCIONES = ["gestos_juego", "abrir_app", "abrir_web", "abrir_carpeta", "escribir", "atajo", "volumen", "musica", "ventanas", "apps", "enfocar", "maximizar", "restaurar", "minimizar", "colocar", "navegar", "buscar_en",
             "ir_a_pestana", "cerrar_app", "cerrar_pestana", "bloquear", "discord", "spotify", "ver_pantalla",
-            "hud", "apagar", "cancelar_apagado", "estado_pc", "buscar_archivo", "abrir_archivo", "volumen_app", "clip", "simulaciones", "que_se_hacer", "version_app", "actualizar_app",
+            "hud", "apagar", "cancelar_apagado", "estado_pc", "buscar_archivo", "abrir_archivo", "volumen_app", "clip", "que_se_hacer", "version_app", "actualizar_app",
             "juegos", "abrir_juego", "cerrar_juego", "tiempo_juego", "instalar_juego", "desinstalar_juego",
             "rendimiento", "recomendar_juego", "ofertas", "deseados_guardar", "guardar_clave"]  # 1.1-1.3: juegos
 TIEMPOS = BASE / "tiempos-pc.log"  # 0.9.17: cuánto tarda cada orden de punta a punta (para medir la velocidad)
@@ -50,7 +50,6 @@ EJEMPLOS = {
     "abrir_archivo": ["Ábrelo"],
     "volumen_app": ["Baja el juego al 30 %", "Silencia Chrome", "Sube Spotify"],
     "clip": ["Jarvis, guarda eso"],
-    "simulaciones": ["¿Hay simulaciones del equipo en marcha?"],
     "discord": ["Mutéame en Discord", "Llama a Laura", "Bájale el volumen a Laura a la mitad", "Sácame de la llamada"],
     "spotify": ["Pon mi playlist bus", "Baja Spotify al 15 %", "Pausa Spotify", "Ponla en mi móvil"],
     "ver_pantalla": ["¿Qué pone en mi pantalla?", "¿Dónde está el botón de exportar?"],
@@ -110,7 +109,6 @@ SCHEMA = {
         "- bloquear: bloquea el PC.\n"
         "- apagar (modo: apagar|reiniciar|suspender, segundos 10-600, por defecto 60): DELICADO, pregúntale antes y manda "
         "confirmado=true. Sale una cuenta atrás en pantalla; si dice «cancela» o «no apagues», llama a cancelar_apagado. "
-        "Si hay simulaciones del Equipo Full en marcha te lo dirá: pregúntale y repite con forzar=true solo si quiere.\n"
         "- cancelar_apagado: para la cuenta atrás de apagar/reiniciar/suspender.\n"
         "- hud (modo: grande|normal|pequeno; y/o panel: mapa|chats|oficina|capacidades con donde: dentro|fuera): TU PROPIA "
         "pantalla, el Jarvis HUD. «Ponte en grande» = modo grande (ocupa todo su ordenador, transparente encima); «hazte "
@@ -121,7 +119,6 @@ SCHEMA = {
         "- volumen_app (programa, nivel 0-100 | subaccion subir|bajar con pasos % | silenciar|activar): volumen de UN programa "
         "(«baja el juego», «sube Spotify», «silencia Chrome»), sin tocar el resto.\n"
         "- clip: guarda un clip de la partida con Medal (pulsa su atajo, F8 si no se dice otro en teclas). «Jarvis, guarda eso».\n"
-        "- simulaciones (que: pausar|reanudar|estado): las simulaciones del Equipo Full que corren en su PC (el modo juego las pausa).\n"
         "- discord (que: silenciar|activar|alternar|ensordecer|estado|entrar|colgar|volumen; servidor, canal, usuario, "
         "volumen 0-200): Discord por su conexión oficial, al instante y sabiendo su estado (silenciado o no, en qué "
         "llamada y con quién). «Llama a Laura» = entrar en el servidor y canal que tenga apuntados en `~/.hermes/propio/ajustes.json` (discord_llamadas). La "
@@ -219,7 +216,6 @@ SCHEMA = {
             "panel": {"type": "string", "description": "hud: mapa|chats|oficina|capacidades."},
             "donde": {"type": "string", "description": "hud: dentro (en la ventana de Jarvis) | fuera (ventana aparte)."},
             "segundos": {"type": "integer", "description": "apagar: cuenta atrás (por defecto 60)."},
-            "forzar": {"type": "boolean", "description": "apagar: true si Tony quiere apagar aunque haya simulaciones."},
             "programa": {"type": "string", "description": "volumen_app: el programa (Spotify, Discord, el juego…)."},
             "nivel": {"type": "integer", "description": "volumen_app: 0-100."},
             "ruta": {"type": "string", "description": "abrir_archivo: ruta completa."},

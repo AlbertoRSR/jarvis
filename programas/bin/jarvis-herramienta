@@ -46,6 +46,29 @@ def aviso(a):
     return json.dumps({"id": i, "proxima_vez": next((l.split(":", 1)[1].strip() for l in p.stdout.splitlines() if "Next elapse" in l), cu)}, ensure_ascii=False)
 
 
+def chats(a):
+    """Los chats de Claude Code de la persona: verlos, leer lo último y escribirles de su parte."""
+    ac, c = a.get("accion"), str(a.get("chat") or ""); base = [sys.executable, str(CASA / ".local/share/sesiones-claude/sesiones.py")]
+    if ac == "listar": o = ["listar"]
+    elif ac == "leer" and c: o = ["leer", c, "--n", str(max(1, min(5, int(a.get("cuantas") or 2))))]
+    elif ac == "enviar" and c and str(a.get("mensaje") or "").strip(): o = ["enviar", c, str(a["mensaje"]), "--via", "Telegram o el chat", "--esperar", str(max(0, min(90, int(a.get("esperar_s") or 45))))]
+    else: return "ERROR: accion listar | leer (chat, cuantas) | enviar (chat, mensaje, esperar_s)"
+    p = subprocess.run([*base, *o], capture_output=True, text=True, timeout=180); return p.stdout.strip() or "ERROR: " + p.stderr.strip()[-300:]
+
+
+def panel(a):
+    """Lo que enseña la ventana de la app en «Agenda» y «Correo importante»: lo último que has mirado con los conectores de su cuenta."""
+    f = HH / "propio" / "panel.json"
+    try: d = json.loads(f.read_text())
+    except (OSError, ValueError): d = {}
+    corta = lambda x, n: " ".join(str(x or "").split())[:n]
+    if isinstance(a.get("agenda"), list): d["agenda"] = {"t": time.time(), "items": [{"start": corta(e.get("start"), 40), "title": corta(e.get("title"), 80), "where": corta(e.get("where"), 60)} for e in a["agenda"][:8] if isinstance(e, dict)]}
+    if isinstance(a.get("correo"), list): d["mail"] = {"t": time.time(), "items": [{"box": corta(e.get("box") or "CORREO", 8), "from": corta(e.get("from"), 40), "subject": corta(e.get("subject"), 90), "date": corta(e.get("date"), 40)} for e in a["correo"][:12] if isinstance(e, dict)]}
+    if not {"agenda", "correo"} & set(a): return 'ERROR: {"agenda": [{"start": "2027-01-15T10:00:00+01:00", "title": "…", "where": "…"}], "correo": [{"from": "…", "subject": "…", "date": "…"}]} (uno o los dos)'
+    f.parent.mkdir(parents=True, exist_ok=True); t = f.with_suffix(".tmp"); t.write_text(json.dumps(d, ensure_ascii=False)); t.chmod(0o600); t.replace(f)
+    return json.dumps({"ok": True, "agenda": len(d.get("agenda", {}).get("items", [])), "correo": len(d.get("mail", {}).get("items", []))})
+
+
 def complemento(n):
     f = HH / "plugins" / n / "__init__.py"
     s = importlib.util.spec_from_file_location("c_" + n, f); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
@@ -72,8 +95,11 @@ def main():
         sys.path.insert(0, str(CASA / ".local/share/jarvis-agentes")); import freno_manos
         que, por = freno_manos.decidir("pc", a)
         m = complemento("pc-control"); r = f"ERROR: PARA: {por}." + (" Hazlo con las manos (mcp__windows__): ahí se le pregunta." if que == "preguntar" else "") if que != "si" else m.handle(a) if a else json.dumps(m.SCHEMA["parameters"], ensure_ascii=False)
+    elif n == "mapa": m = complemento("mapa-documentos"); r = m.handle(a) if a else json.dumps(m.SCHEMA["parameters"], ensure_ascii=False)   # enseñar archivos en la app del PC
+    elif n == "chats": r = chats(a)
+    elif n == "panel": r = panel(a)
     elif n in ("bienvenida", "agentes"): r = getattr(complemento(n), n)(a)
-    else: r = "ERROR: herramientas: bienvenida, agentes, aviso, pc"
+    else: r = "ERROR: herramientas: bienvenida, agentes, aviso, pc, mapa, chats, panel"
     print(r); return 1 if str(r).startswith("ERROR") else 0
 
 

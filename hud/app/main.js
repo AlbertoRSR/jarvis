@@ -29,7 +29,7 @@ const DEFAULTS = {
   pcJarvis: true,              // Jarvis puede usar este PC (nivel 1: abrir apps, webs, teclear, atajos, volumen)
   sounds: true,
   autostart: false,            // solo si la persona lo activa
-  efectos3d: false,            // de serie, modo ligero: sin 3D ni aceleración de gráficos
+  aspecto: 'auto',             // auto (completo si la gráfica puede; si no, ligero) · completo · ligero
   overlay: false,              // hacerse pequeño encima de juegos y vídeos a pantalla completa
   juegos: false,               // vigilar qué juegos se abren y leer la biblioteca de las tiendas
   pinned: false,
@@ -60,16 +60,19 @@ const cfg = loadConfig()
 // Arranque seguro: solo cuenta la primera copia (una segunda se cierra enseguida y no debe tocar la marca)
 const PRIMERA = app.requestSingleInstanceLock()
 const seguro = PRIMERA ? require('./ligero').sesion(userDir, app) : { mal: false, bien() {} }
-const LIGERO = cfg.efectos3d !== true || seguro.mal
-if (seguro.mal && cfg.efectos3d) { cfg.efectos3d = false; try { fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2)) } catch { /* nada */ } }   // si se bloqueó con el 3D puesto, se quita
+const APTO = require('./ligero').puede3d(cfg.grafica)   // lo que apuntó el instalador, o lo que mire la app la primera vez
+if (seguro.mal && seguro.tenia3d) { cfg.mal3d = 'la última vez se cerró mal con los efectos 3D puestos'; if (cfg.aspecto === 'completo') cfg.aspecto = 'auto'; guardaYa() }
+const LIGERO = seguro.mal || cfg.aspecto === 'ligero' || (cfg.aspecto !== 'completo' && (!APTO.si || !!cfg.mal3d))
+if (PRIMERA && !LIGERO) seguro.apunta(true)
+function guardaYa() { try { fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2)) } catch { /* se queda como estaba */ } }
 if (LIGERO) {   // sin tocar la tarjeta gráfica: ni aceleración, ni WebGL (ninguna página puede crear 3D), ni 3D por software
   app.disableHardwareAcceleration(); for (const x of ['disable-3d-apis', 'disable-software-rasterizer']) app.commandLine.appendSwitch(x)
-}
+} else app.commandLine.appendSwitch('force_high_performance_gpu')   // en portátiles con dos gráficas, la buena
 function pide3d(que) {
-  dialog.showMessageBox({ type: 'info', title: 'Jarvis', message: `${que} necesita los efectos 3D`, detail: 'Están apagados para que el ordenador vaya ligero. Con una gráfica sencilla pueden ir lentos o llegar a bloquear Windows. La app se reinicia al cambiarlos, y se apagan en el icono de Jarvis, junto al reloj.', buttons: ['Dejarlo así', 'Activar y reiniciar'], defaultId: 0, cancelId: 0 })
+  dialog.showMessageBox({ type: 'info', title: 'Jarvis', message: `${que} necesita los efectos 3D`, detail: `Ahora la app va en ligero${seguro.mal ? ' (modo seguro)' : cfg.mal3d ? ', porque ' + cfg.mal3d : APTO.si ? '' : ', porque ' + APTO.porque}. Con una gráfica sencilla, el 3D puede ir lento o llegar a bloquear Windows. Al activarlo, la app se reinicia; si va mal, vuelve sola a ligero.`, buttons: ['Dejarlo así', 'Activar y reiniciar'], defaultId: 0, cancelId: 0 })
     .then(r => { if (r.response === 1) cambiar3d(true) }).catch(() => {})
 }
-function cambiar3d(si, porque = '') { cfg.efectos3d = si; cfg.aviso3d = porque; try { fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2)) } catch { /* se queda como estaba */ } log('efectos 3D: ' + (si ? 'sí' : 'no')); reiniciaApp() }
+function cambiar3d(si, porque = '') { if (si) { cfg.aspecto = 'completo'; cfg.mal3d = '' } else if (porque) { cfg.aspecto = 'auto'; cfg.mal3d = porque; cfg.aviso3d = porque } else cfg.aspecto = 'ligero'; guardaYa(); log('aspecto: ' + cfg.aspecto + (porque ? ' (' + porque + ')' : '')); reiniciaApp() }
 function reiniciaApp() {   // antes de volver a abrirse, se cierran sus programas de apoyo: si no, el túnel viejo se queda con el puerto
   quitting = true; seguro.bien()
   try { tunnel?.kill() } catch { /* ya cerrado */ } try { require('./manos').parar() } catch { /* nada */ } try { require('./pc').parar() } catch { /* nada */ }
@@ -195,11 +198,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.gz': 'application/gzip', '.woff2': 'font/woff2', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' }
 const ROUTES = {
   '/vosk.js': path.join(__dirname, 'node_modules', 'vosk-browser', 'dist', 'vosk.js'),
-  '/model.tar.gz': path.join(__dirname, 'assets', 'vosk-model-small-es-0.42.tar.gz'),
-  '/fly/conectoma.bin.gz': path.join(__dirname, 'assets', 'conectoma.bin.gz'),
-  '/fly/groups.json': path.join(__dirname, 'assets', 'fly-groups.json'),
-  '/fly/atlas.json.gz': path.join(__dirname, 'assets', 'atlas.json.gz'),
-  '/fly/regiones.json.gz': path.join(__dirname, 'assets', 'regiones.json.gz')
+  '/model.tar.gz': path.join(__dirname, 'assets', 'vosk-model-small-es-0.42.tar.gz')
 }
 const THREE_DIR = path.join(__dirname, 'node_modules', 'three')
 function startUiServer() {
@@ -207,10 +206,6 @@ function startUiServer() {
     const srv = http.createServer((req, res) => {
       const url = new URL(req.url, 'http://x')
       let file = ROUTES[url.pathname]
-      if (url.pathname === '/flyworker.js') { // hilo del cerebro de la mosca = simulador + pegamento
-        const js = ['flybrain.js', 'flyworker-glue.js'].map(f => fs.readFileSync(path.join(__dirname, 'renderer', f), 'utf8')).join('\n')
-        res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' }); return res.end(js)
-      }
       if (!file && url.pathname.startsWith('/three/')) {
         const rel = url.pathname.slice('/three/'.length)
         if (rel.includes('..')) { res.writeHead(400); return res.end() }
@@ -243,8 +238,12 @@ function placeWindow(newMode) {
   if (newMode === 'grande') { // 1.0.0: todo el ordenador, transparente encima, por encima de todo
     if (mode !== 'grande') { const b0 = win.getBounds(); anchor = { right: b0.x + b0.width, bottom: b0.y + b0.height } }
     const d = screen.getDisplayNearestPoint(anchor ? { x: anchor.right - 10, y: anchor.bottom - 10 } : screen.getCursorScreenPoint())
-    mode = 'grande'; win.setResizable(false); win.setAlwaysOnTop(true, 'screen-saver'); win.setBounds(LIGERO ? d.workArea : d.bounds); win.focus()
+    mode = 'grande'; win.setResizable(false); win.setAlwaysOnTop(true, 'screen-saver'); if (LIGERO) { win.setResizable(true); win.setFullScreen(true) } else win.setBounds(d.bounds)
+    win.focus()
     return
+  }
+  if (mode === 'grande' && LIGERO && win.isFullScreen()) {   // al salir de pantalla completa, Windows tarda un instante: después se coloca
+    mode = 'saliendo'; win.once('leave-full-screen', () => setTimeout(() => { win.setResizable(false); placeWindow(newMode) }, 60)); win.setFullScreen(false); return
   }
   if (mode === 'grande') { win.setIgnoreMouseEvents(false); win.setAlwaysOnTop(true, 'floating'); mode = 'saliendo' }
   const s = newMode === 'expanded' && hayPanelActivo()
@@ -274,16 +273,15 @@ function toggleOffice() {
   abrirOficina()
 }
 function abrirOficina() {
-  if (LIGERO) { pide3d('La oficina'); return }
   if (officeWin && !officeWin.isDestroyed()) { if (officeWin instanceof Acoplado) officeWin.show(); else alFrente(officeWin); return }
-  officeWin = ventana({ fullscreen: true, backgroundColor: '#04070c', title: 'Oficina de Jarvis' }, 'office.html', 'oficina', 'oficina')
-  officeWin.on('closed', () => { officeWin = null; log('oficina: cerrada'); if (brainWin && !brainWin.isDestroyed()) brainWin.close(); panelesCambian() })
+  officeWin = ventana({ fullscreen: true, backgroundColor: '#04070c', title: 'Oficina de Jarvis' }, LIGERO ? 'oficina2d.html' : 'office.html', 'oficina', 'oficina')
+  officeWin.on('closed', () => { officeWin = null; log('oficina: cerrada'); panelesCambian() })
 }
 
 // ---------------------------------------------------------------- mapa de documentos y chats de Claude Code (ventanas aparte)
 let mapaWin = null, chatsWin = null, mapaPendiente = [], chatPedido = null
 function ventana(opts, url, nombre, id) {
-  if (id && (cfg.paneles?.[id] || 'dentro') === 'dentro') { const a = new Acoplado(id, url, nombre); setTimeout(panelesCambian, 0); return a }
+  if (id && (cfg.paneles?.[id] || 'dentro') === 'dentro') { const a = new Acoplado(id, url, nombre); setTimeout(() => activarPanel(id), 0); return a }   // cuando ya está apuntada: antes se abría sin verse
   const w = new BrowserWindow({ frame: false, backgroundColor: '#03070c', icon: trayIcon(), show: false, ...opts,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } })
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -310,7 +308,6 @@ class Acoplado extends EventEmitter {
     win.contentView.addChildView(this.view)
     this.webContents.loadURL(`http://127.0.0.1:${uiPort}/${url}`)
     log(nombre + ': abierto dentro de Jarvis')
-    activarPanel(id)
   }
   isDestroyed() { return this.destruido }
   show() { activarPanel(this.id) }
@@ -432,9 +429,8 @@ ipcMain.handle('hud:sistema', () => {
   return { cpu: Math.max(0, Math.min(100, cpu)), ram: Math.round(100 * (1 - os.freemem() / os.totalmem())) }
 })
 function abrirMapa() {
-  if (LIGERO) { pide3d('El mapa de documentos'); return null }
   if (mapaWin && !mapaWin.isDestroyed()) { if (mapaWin instanceof Acoplado) mapaWin.show(); else alFrente(mapaWin); return false }
-  mapaWin = ventana({ fullscreen: true, title: 'Mapa de documentos' }, 'mapa.html', 'mapa', 'mapa')
+  mapaWin = ventana({ fullscreen: true, title: 'Mapa de documentos' }, LIGERO ? 'mapa2d.html' : 'mapa.html', 'mapa', 'mapa')
   mapaWin.on('closed', () => { mapaWin = null; mapaPendiente = [] })
   return true
 }
@@ -482,9 +478,7 @@ function procesarOrdenes(r) {
   for (const c of r.comandos || []) {
     log('orden de Jarvis: ' + JSON.stringify(c).slice(0, 160))
     if (c.tipo === 'mapa') {
-      const nuevo = abrirMapa()
-      if (nuevo === null) continue   // modo ligero: ya se le ha ofrecido activarlo
-      if (nuevo) mapaPendiente.push(c)
+      if (abrirMapa()) mapaPendiente.push(c)
       else mapaWin.webContents.send('mapa:orden', c)
     } else if (c.tipo === 'chats') abrirChats(c.chat)
     else if (c.tipo === 'pc') ejecutarPC(c)
@@ -915,39 +909,6 @@ ipcMain.on('capacidades:toggle', () => toggleCapacidades())
 ipcMain.on('capacidades:close', () => { if (capWin && !capWin.isDestroyed()) capWin.close() })
 ipcMain.on('chats:close', () => { if (chatsWin && !chatsWin.isDestroyed()) chatsWin.close() })
 
-// ---------------------------------------------------------------- ventana del cerebro de la mosca (E3.0)
-// Ventana aparte encima de la oficina (hija suya). El cerebro vive en la oficina (hilo de la mosca): se conectan con
-// un MessageChannel directo entre las dos páginas, sin pasar cada fotograma por aquí.
-let brainWin = null
-function toggleBrain() {
-  if (brainWin && !brainWin.isDestroyed()) { brainWin.focus(); return }
-  if (!officeWin || officeWin.isDestroyed()) return
-  const wa = screen.getDisplayMatching(officeWin.getBounds()).workArea
-  brainWin = new BrowserWindow({
-    parent: officeWin instanceof BrowserWindow ? officeWin : win, x: wa.x + Math.round(wa.width * 0.06), y: wa.y + Math.round(wa.height * 0.06),
-    width: Math.round(wa.width * 0.88), height: Math.round(wa.height * 0.88), minWidth: 700, minHeight: 480,
-    backgroundColor: '#03060a', title: 'Cerebro de la mosca', icon: trayIcon(), show: false, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
-  })
-  brainWin.setMenuBarVisibility(false)
-  brainWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  brainWin.webContents.on('will-navigate', e => e.preventDefault())
-  brainWin.once('ready-to-show', () => brainWin.show())
-  brainWin.webContents.on('did-finish-load', () => {
-    if (!officeWin || officeWin.isDestroyed() || !brainWin || brainWin.isDestroyed()) return
-    const { port1, port2 } = new MessageChannelMain()
-    officeWin.webContents.postMessage('fly:port', null, [port1])
-    brainWin.webContents.postMessage('fly:port', null, [port2])
-    officeWin.webContents.setBackgroundThrottling(false) // que la mosca siga viva aunque la ventana tape la oficina
-  })
-  brainWin.on('closed', () => {
-    brainWin = null; log('cerebro: ventana cerrada')
-    if (officeWin && !officeWin.isDestroyed()) { officeWin.webContents.send('fly:viewer-off'); officeWin.webContents.setBackgroundThrottling(true) }
-  })
-  brainWin.loadURL(`http://127.0.0.1:${uiPort}/brain.html`)
-  log('cerebro: ventana abierta')
-}
-
 function send(channel, payload) { if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
 
 function trayIcon() {
@@ -960,7 +921,7 @@ async function createWindow() {
   const port = await startUiServer(); uiPort = port
   win = new BrowserWindow({
     width: SIZES.compact.w, height: SIZES.compact.h, frame: false, transparent: !LIGERO, resizable: false,
-    alwaysOnTop: !LIGERO, skipTaskbar: !LIGERO, hasShadow: false, show: false, backgroundColor: LIGERO ? '#04080d' : '#00000000',
+    alwaysOnTop: !LIGERO, skipTaskbar: !LIGERO, hasShadow: false, show: false, fullscreenable: true, backgroundColor: LIGERO ? '#04080d' : '#00000000',
     title: 'Jarvis HUD', icon: trayIcon(),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
       backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
@@ -968,7 +929,7 @@ async function createWindow() {
   if (LIGERO) { win.setAlwaysOnTop = () => {}; win.setIgnoreMouseEvents = () => {} }   // nunca tapa a los demás programas ni deja de recoger el ratón
   else win.setAlwaysOnTop(true, 'floating')
   for (const e of ['session-end', 'query-session-end']) win.on(e, () => seguro.bien())   // Windows se apaga: es un cierre normal
-  win.on('unresponsive', () => log('ventana: no responde')); win.webContents.on('render-process-gone', (_e, d) => log('ventana: se ha caído (' + d.reason + ')'))
+  win.on('unresponsive', () => { log('ventana: no responde'); suelta('no responde') }); win.webContents.on('render-process-gone', (_e, d) => log('ventana: se ha caído (' + d.reason + ')'))
   win.on('moved', () => { if (mode === 'grande' || mode === 'saliendo' || overlay) return; const b = win.getBounds(); anchor = { right: b.x + b.width, bottom: b.y + b.height }; cfg.anchor = anchor; saveConfig() })
   placeWindow('compact')
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
@@ -981,16 +942,19 @@ async function createWindow() {
   if (!LIGERO) { setTimeout(() => mal3d('la ventana no respondía'), 30000); win.on('unresponsive', () => mal3d('la ventana no respondía')) }
 
   tray = new Tray(trayIcon())
-  // 3D: oficina y mapa solo aparecen con los efectos activados
   tray.setToolTip('Jarvis HUD')
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Mostrar / ocultar', click: () => (win.isVisible() ? win.hide() : win.show()) },
     { label: 'Hablar con Jarvis   (Ctrl+Alt+Espacio)', click: () => send('command', 'talk') },
     { label: 'Cambiar tamaño   (Ctrl+Alt+J)', click: () => send('command', 'toggle-size') },
-    ...(LIGERO ? [] : [{ label: 'Oficina 3D   (Ctrl+Alt+O)', click: () => toggleOffice() }, { label: 'Mapa de documentos   (Ctrl+Alt+M)', click: () => toggleMapa() }]),
+    { label: 'Oficina   (Ctrl+Alt+O)', click: () => toggleOffice() },
+    { label: 'Mapa de documentos   (Ctrl+Alt+M)', click: () => toggleMapa() },
     { label: 'Chats de Claude Code   (Ctrl+Alt+H)', click: () => toggleChats() },
     { label: 'Qué sé hacer', click: () => toggleCapacidades() },
-    { label: 'Efectos 3D (pueden bloquear un PC sencillo)', type: 'checkbox', checked: !LIGERO, click: i => { i.checked = !LIGERO; LIGERO ? pide3d('El aspecto 3D') : cambiar3d(false) } },
+    { label: 'Aspecto', submenu: [
+      { label: `Automático (en este PC: ${APTO.si && !cfg.mal3d ? 'completo' : 'ligero'})`, type: 'radio', checked: !['completo', 'ligero'].includes(cfg.aspecto), click: () => { cfg.aspecto = 'auto'; guardaYa(); if (LIGERO === (APTO.si && !cfg.mal3d)) reiniciaApp() } },
+      { label: 'Completo, con 3D', type: 'radio', checked: cfg.aspecto === 'completo', click: () => { if (LIGERO) pide3d('El aspecto completo'); else { cfg.aspecto = 'completo'; guardaYa() } } },
+      { label: 'Ligero', type: 'radio', checked: cfg.aspecto === 'ligero', click: () => cambiar3d(false) }] },
     ...(seguro.mal ? [{ label: 'Salir del modo seguro (reinicia la app)', click: salirDeSeguro }] : []),
     { label: 'Escucha de «Hey Jarvis»', type: 'checkbox', checked: true, click: i => send('command', i.checked ? 'wake-on' : 'wake-off') },
     { label: 'Dejar que Jarvis use este PC', type: 'checkbox', checked: cfg.pcJarvis !== false, click: i => { cfg.pcJarvis = i.checked; saveConfig(); const m = require('./manos'); if (i.checked && !seguro.mal) m.reanudar(); else m.parar() } },
@@ -1115,6 +1079,19 @@ ipcMain.handle('hud:verify', async (_e, pcm16b64, meta) => bridge('POST', '/veri
 ipcMain.handle('hud:notify-approval', async (_e, text, command) => bridge('POST', '/aviso-permiso', { text: String(text || '').slice(0, 300), command: String(command || '').slice(0, 200) }, 30000))
 ipcMain.handle('hud:prefs', () => ({ sounds: cfg.sounds !== false, pinned: !!cfg.pinned }))
 ipcMain.on('hud:save-pref', (_e, key, value) => { if (['pinned', 'sounds'].includes(key)) { cfg[key] = !!value; saveConfig() } })
+// La ventana avisa cada 2 s de que sigue viva. Si en grande calla 8 s, deja de tapar la pantalla.
+let vivaT = Date.now(), calladaT = 0
+ipcMain.on('hud:viva', () => { vivaT = Date.now(); if (calladaT) { calladaT = 0; log('ventana: vuelve a responder') } })
+function suelta(porque) {
+  if (calladaT || !win || win.isDestroyed() || mode !== 'grande') return
+  calladaT = Date.now(); log('ventana: ' + porque + ' en grande: dejo libre la pantalla')
+  try { win.setIgnoreMouseEvents(true); win.setAlwaysOnTop(false); if (win.isFullScreen()) win.setFullScreen(false); win.minimize() } catch { /* nada */ }
+  send('command', 'normal'); mode = 'saliendo'; setTimeout(() => { try { win.setIgnoreMouseEvents(false) } catch { /* nada */ } }, 3000)
+}
+setInterval(() => { if (mode === 'grande' && Date.now() - vivaT > 8000) suelta('no responde') }, 2000)
+ipcMain.on('hud:pide3d', (_e, que) => pide3d(String(que || 'Esto').slice(0, 40)))
+ipcMain.on('chats:abrir-uno', (_e, c) => abrirChats(String(c || '').slice(0, 60) || undefined))
+ipcMain.handle('hud:oficina', () => bridge('GET', '/oficina', null, 40000).catch(fallo))
 ipcMain.on('hud:mode', (_e, m) => { if (overlay) { if (m !== 'compact') send('command', 'overlay-on'); return } placeWindow(m === 'expanded' || m === 'grande' ? m : 'compact'); if (m === 'compact') for (const a of acoplados()) { a.activo = false; a.view.setVisible(false) } panelesCambian() })
 ipcMain.on('hud:log', (_e, msg) => log('ui:', String(msg).slice(0, 2000)))
 ipcMain.on('hud:hide', () => win && win.hide())
@@ -1131,17 +1108,6 @@ ipcMain.handle('fly:save', async (_e, id, data) => {
   const txt = JSON.stringify(data); if (txt.length > 8_000_000) return false
   try { fs.mkdirSync(flyDir, { recursive: true }); const f = path.join(flyDir, k + '.json'); fs.writeFileSync(f + '.tmp', txt); fs.renameSync(f + '.tmp', f); return true }
   catch (e) { log('mosca: no se pudo guardar su memoria: ' + e); return false }
-})
-ipcMain.on('brain:toggle', () => toggleBrain())
-ipcMain.on('brain:close', () => { if (brainWin && !brainWin.isDestroyed()) brainWin.close() })
-// Núcleo de la última crisis guardada (para resaltarlo en la ventana del cerebro)
-ipcMain.handle('fly:last-crisis', async () => {
-  try {
-    const f = fs.readdirSync(flyDir).filter(n => /^crisis-\d{14}\.json$/.test(n)).sort().pop()
-    if (!f) return null
-    const o = JSON.parse(fs.readFileSync(path.join(flyDir, f), 'utf8'))
-    return { file: f, n: o.n, when: o.when, hot: o.hot, hotIds: Array.isArray(o.hotIds) ? o.hotIds.slice(0, 20000).map(x => x | 0) : [] }
-  } catch { return null }
 })
 ipcMain.on('office:close', () => { if (officeWin && !officeWin.isDestroyed()) officeWin.close() })
 // Jarvis hablando → el holograma de recepción se ilumina
@@ -1327,6 +1293,10 @@ if (!PRIMERA) {
     globalShortcut.register('CommandOrControl+Alt+H', () => toggleChats())
     startTunnel()
     connectLoop()
+    if (!cfg.grafica && process.platform === 'win32') setTimeout(() => require('./ligero').mirarGrafica().then(g => {
+      cfg.grafica = g; guardaYa(); const a = require('./ligero').puede3d(g); log('gráfica: ' + a.porque + ' · ' + (a.si ? 'puede con el aspecto completo' : 'aspecto ligero'))
+      if (a.si && LIGERO && !seguro.mal && cfg.aspecto !== 'ligero' && !talking && mode !== 'grande') reiniciaApp()
+    }).catch(e => log('gráfica: no he podido mirarla: ' + e.message)), 4000)
   })
   app.on('will-quit', () => globalShortcut.unregisterAll())
   app.on('before-quit', () => { quitting = true; try { tunnel && tunnel.kill() } catch { /* ya cerrado */ } })

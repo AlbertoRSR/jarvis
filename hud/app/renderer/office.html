@@ -40,7 +40,7 @@ html, body { margin: 0; height: 100%; background: var(--void); color: var(--text
 .help { font-size: 11px; color: var(--muted); text-shadow: 0 1px 6px #000; margin-left: auto; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; letter-spacing: .1em; z-index: 1; }
 
-.brain { bottom: 64px; left: max(16px, env(safe-area-inset-left)); width: min(360px, calc(100vw - 32px)); }
+.brain { bottom: 104px; left: max(16px, env(safe-area-inset-left)); width: min(360px, calc(100vw - 32px)); }
 .brain .card { display: grid; gap: 8px; }
 .brain h2 { margin: 0; font-family: var(--f-display); font-size: 13px; letter-spacing: .18em; color: #ffd06b; display: flex; justify-content: space-between; align-items: baseline; }
 .brain h2 small { font-family: var(--f-data); font-size: 10px; letter-spacing: .04em; color: var(--muted); font-weight: 400; }
@@ -68,20 +68,14 @@ html, body { margin: 0; height: 100%; background: var(--void); color: var(--text
 <div class="hud title"><h1>OFICINA <span>JARVIS</span></h1><div class="sub" id="clock">—</div></div>
 <div class="hud side" id="side"></div>
 <div class="hud brain"><div class="card">
-  <h2>CEREBRO DE LA MOSCA <small id="bStatus">cargando…</small></h2>
+  <h2>LA MOSCA <small id="bStatus">cargando…</small></h2>
   <div class="doing" id="bDoing">—<span id="bWhere"></span></div>
-  <div class="cols">
-    <div class="grp" id="bIn"><b>Siente (entradas)</b></div>
-    <div class="grp" id="bOut"><b>Decide (neuronas de salida)</b></div>
-  </div>
-  <div class="foot" id="bFoot">—</div>
 </div></div>
 <div class="hud bar">
   <button class="btn" id="home">Vista inicial</button>
   <button class="btn" id="spin" aria-pressed="false">Giro automático</button>
   <button class="btn" id="followFly" aria-pressed="false">Seguir a la mosca</button>
   <button class="btn" id="panels" aria-pressed="true">Paneles</button>
-  <button class="btn" id="toLab" onclick="window.jarvis.openLab()">Laboratorio</button>
   <button class="btn" id="close">Cerrar (Esc)</button>
   <span class="help">Arrastra: girar · Rueda: zoom · Botón derecho: mover · Doble clic: acercarte a alguien</span>
 </div>

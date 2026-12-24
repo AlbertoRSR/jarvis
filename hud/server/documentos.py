@@ -9,7 +9,7 @@ el índice que se guarda en disco).
 """
 from __future__ import annotations
 
-import io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, zipfile
+import io, json, os, re, shutil, subprocess, sys, tempfile, threading, time, unicodedata, zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -21,27 +21,38 @@ LATIDO = HOME / ".cache" / "jarvis-docs" / "app-latido"            # la app pide
 SESIONES = str(HOME / ".local/share/sesiones-claude/sesiones.py")
 
 # proyecto: nombre, color, chat de Claude Code al que avisar, ramas [(nombre de la rama, carpeta, solo_estas)]
-PROYECTOS = {
-    "jarvis": {"nombre": "Jarvis", "color": "#4fd6ff", "chat": "programador", "ramas": [
-        ("Mantenimiento", HOME / "mantenimiento-jarvis", None),
-        ("Cerebro (Hermes)", HOME / ".hermes", ["SOUL.md", "config.yaml", "memories", "skills", "plugins", "profiles", "scripts", "cron", "acciones"]),
-        ("Oído", HOME / ".local/share/oido/programa", None),
-        ("Grabaciones del oído", HOME / "proyectos/oido", None),
-        ("Secretario de chats", HOME / ".local/share/sesiones-claude", None)]},
-    "hud": {"nombre": "Jarvis HUD", "color": "#7cf0c8", "chat": "programador", "ramas": [
-        ("App", HOME / "jarvis-hud/app", None), ("Puente", HOME / "jarvis-hud/server", None),
-        ("Móvil", HOME / "jarvis-hud/mobile", None), ("Siempre encendido", HOME / "jarvis-hud/claude-siempre", None)]},
-    "youtuber": {"nombre": "YouTuber", "color": "#ff5c5c", "chat": "programador", "ramas": [
-        ("Resúmenes", HOME / "proyectos/youtuber", None), ("Programa", HOME / ".local/share/youtuber", None)]},
-    "periodico": {"nombre": "Periódico", "color": "#ffe066", "chat": "programador", "ramas": [("Periódico", HOME / "proyectos/periodico", None)]},
-    # Añade aquí tus proyectos: "id": {"nombre": ..., "color": ..., "chat": <id de sesiones.py>, "ramas": [(nombre, carpeta, None)]}
-    "mi-proyecto": {"nombre": "Mi proyecto", "color": "#b48cff", "chat": "proyecto", "ramas": [("Mi proyecto", HOME / "proyectos/mi-proyecto", None)]},
-}
-# Carpetas cuyos cambios avisan a un chat distinto del de su proyecto: [(carpeta, chat)]
-CHAT_POR_CARPETA = []
+COLORES = ["#4fd6ff", "#7cf0c8", "#b48cff", "#ffe066", "#ff8f5c", "#ff6fa8", "#9be36b", "#6fa8ff"]
+
+
+def _proyectos():
+    """Lo que enseña el mapa, sin configurar nada: Jarvis, tus agentes, cada carpeta de ~/proyectos y tus documentos. Lo que no existe no sale."""
+    out = {}
+
+    def pon(pid, nombre, ramas):
+        ramas = [r for r in ramas if r[1].is_dir()]
+        if not ramas: return
+        base = re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", pid.lower())) or "p"; k, n = base, 2
+        while k in out or k == "raiz": k = f"{base}{n}"; n += 1
+        out[k] = {"nombre": nombre, "color": COLORES[len(out) % len(COLORES)], "ramas": ramas}
+    if (HOME / ".jarvis/modo-claude").exists():
+        pon("jarvis", "Jarvis", [("Jarvis", HOME / "jarvis-casa", None)])
+    else:
+        pon("jarvis", "Jarvis", [
+            ("Mantenimiento", HOME / "mantenimiento-jarvis", None),
+            ("Cerebro (Hermes)", HOME / ".hermes", ["SOUL.md", "config.yaml", "memories", "skills", "plugins", "profiles", "scripts", "cron", "acciones"]),
+            ("Oído", HOME / ".local/share/oido/programa", None)])
+    pon("agentes", "Tus agentes", [(d.name.replace("-", " ").capitalize(), d, None) for d in sorted((HOME / "proyectos/agentes").glob("*")) if d.is_dir()])
+    try: carpetas = sorted((d for d in (HOME / "proyectos").iterdir() if d.is_dir() and not d.is_symlink() and d.name != "agentes" and not d.name.startswith(".")), key=lambda d: d.name.lower())
+    except OSError: carpetas = []
+    for d in carpetas[:40]: pon(d.name, re.sub(r"[-_]", " ", d.name).capitalize(), [("Archivos", d, None)])
+    pon("documentos", "Documentos", [("Documentos", HOME / n, None) for n in ("Documentos", "Documents")])
+    return out
+
+
+PROYECTOS = _proyectos()
 
 DIR_FUERA = {"node_modules", ".git", "venv", ".venv", "__pycache__", "dist", "lab-dist", ".cache", "cache", "hf",
-             "site-packages", "hermes-agent", "sessions", "logs", ".pytest_cache", ".mypy_cache", "browser"}
+             "site-packages", "hermes-agent", "sessions", "logs", ".agente", ".claude", ".pytest_cache", ".mypy_cache", "browser"}
 SECRETO = re.compile(r"(^\.env($|\.)|\.key$|\.pem$|\.pass$|token|secret|credential|client_secret|auth\.json$|^id_(rsa|ed25519)|\.p12$|\.kdbx$)", re.I)
 TEXTO_EXT = {".md", ".txt", ".py", ".js", ".mjs", ".ts", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".html", ".css", ".sh",
              ".csv", ".tsv", ".ini", ".cfg", ".conf", ".service", ".timer", ".log", ".xml", ".svg", ".tex", ".bib", ".r", ".sql",
@@ -101,6 +112,8 @@ def _recorrer(pid, rama_id, carpeta: Path, nodos, padre_id, rel=""):
 
 
 def construir():
+    global PROYECTOS
+    PROYECTOS = _proyectos()   # las carpetas y los agentes nuevos salen solos
     nodos = {"raiz": {"id": "raiz", "nombre": "Todo", "dir": True, "padre": None, "hijos": []}}
     for pid, p in PROYECTOS.items():
         nodos[pid] = {"id": pid, "nombre": p["nombre"], "dir": True, "proyecto": True, "color": p["color"], "padre": "raiz", "hijos": []}
@@ -248,10 +261,16 @@ def leer(nid):
 
 
 def _chat_de(nid, ruta: Path):
-    for carpeta, chat in CHAT_POR_CARPETA:
-        if str(ruta).startswith(str(carpeta) + "/"):
-            return chat
-    return PROYECTOS[nid.split(":")[0]]["chat"]
+    """El chat que trabaja en esa carpeta (el más concreto). Lo de Jarvis, al Programador. Si no hay ninguno, None."""
+    try:
+        import importlib.util
+        s = importlib.util.spec_from_file_location("sesiones_jarvis", SESIONES); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+        chats = m.CHATS
+    except Exception:  # noqa: BLE001
+        return None
+    cerca = [k for k, c in chats.items() if str(ruta).startswith(c["cwd"] + "/")]
+    if cerca: return max(cerca, key=lambda k: len(chats[k]["cwd"]))
+    return "programador" if nid.split(":")[0] == "jarvis" and "programador" in chats else None
 
 
 def guardar(nid, texto, base_m=None):
@@ -302,16 +321,16 @@ def _avisar(nid, ruta, chat, mas, menos, dif):
     msg = (f"[Aviso de Jarvis] Tony ha modificado a mano, desde la app Jarvis HUD, el archivo {rel} "
            f"(+{mas} / −{menos} líneas). Tenlo en cuenta en lo que estés haciendo; si te afecta, revísalo.\n\nCambios:\n{muestra}")
     try:
-        subprocess.Popen([sys.executable, SESIONES, "enviar", chat, msg, "--via", "la app (aviso automático)"],
+        if chat: subprocess.Popen([sys.executable, SESIONES, "enviar", chat, msg, "--via", "la app (aviso automático)"],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         pass
     try:  # para que Jarvis lo sepa por cualquier vía (registro común de acciones)
         import importlib.util
-        s = importlib.util.spec_from_file_location("registro_jarvis", HOME / ".hermes/plugins/hilo-comun/registro.py")
+        s = importlib.util.spec_from_file_location("registro_jarvis", HOME / (".jarvis" if (HOME / ".jarvis/modo-claude").exists() else ".hermes") / "plugins/hilo-comun/registro.py")
         reg = importlib.util.module_from_spec(s); s.loader.exec_module(reg)
         reg.apuntar("app_documentos", f"Tony modificó desde la app {rel} (+{mas}/−{menos} líneas)", "app", "hecha",
-                    resultado=f"avisado el chat «{chat}»")
+                    resultado=f"avisado el chat «{chat}»" if chat else "")
     except Exception:  # noqa: BLE001
         pass
 

@@ -154,7 +154,6 @@ npm run pack:win                          # creates dist/Jarvis HUD-win32-x64/
 
 Copy the `dist/Jarvis HUD-win32-x64` folder to your PC (for example with `scp`, see section 8) and open `Jarvis HUD.exe`.
 
-> The 3D office includes a 3D fly that uses large data files from another project (`assets/conectoma.bin.gz`, `atlas.json.gz`, `regiones.json.gz`), which are not in the repository. Without them the office works, but without the fly.
 
 ### 7.3 Configure the app
 
@@ -280,7 +279,7 @@ Open that address on your phone (with Tailscale on) and add it to your home scre
 | Ear and voice judge | Tells whether a sentence was meant for Jarvis | whisper.cpp + Python environment (see below) + `jarvis-oido-whisper`, `jarvis-oido-directo` (and `jarvis-oido-sombra` for testing) |
 | Newspaper | Personal PDF newspaper every morning | Edit `~/proyectos/periodico/SECCIONES.md` + `systemctl --user enable --now periodico.timer` |
 | Youtuber | PDF summaries of videos | `GEMINI_API_KEY` and `ANTHROPIC_API_KEY` in `.env` (Gemini watches the video and Claude writes) |
-| Claude Code chats | Jarvis talks to your Claude Code chats | [Claude Code](https://claude.com/claude-code) installed; your chats in `programas/sesiones-claude/sesiones.py` (CHATS) and on the map (`hud/server/documentos.py`); always-on maintenance chat with `claude-general.service` |
+| Claude Code chats | Jarvis talks to your Claude Code chats | [Claude Code](https://claude.com/claude-code) installed. Your chats and agents appear by themselves; always-on maintenance chat with `claude-general.service` |
 | Workshop and missions | Jarvis hands programs and long goals to your agent engine | An engine installed and signed in ([INSTALL.md](INSTALL.md), "Agent engines"). Missions that use the PC run on Claude Code; with another engine Jarvis does them itself; scripts in `~/mantenimiento-jarvis/taller/`; the usage-limit guard (`limite-claude`, `guardar-limites`) keeps it from draining your subscription |
 | Discord and Spotify on the PC | Mute, call, music | Create your app on Discord/Spotify and save its details with `herramientas/poner-claves-apps.sh discord` or `spotify` |
 | Watchman | Checks that the services are still alive and alerts you | Review `hud/vigia/vigia.sh` + `systemctl --user enable --now vigia.service` |

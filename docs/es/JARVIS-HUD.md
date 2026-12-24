@@ -1,6 +1,6 @@
 # Jarvis HUD: la app del PC
 
-La ventana de Jarvis en tu ordenador con Windows. Sirve para hablar con él, ver de un vistazo tu agenda y tus correos importantes, y dejar que use el ordenador por ti.
+La ventana de Jarvis en tu ordenador con Windows. Sirve para hablar con él, ver de un vistazo tu agenda, tus documentos y lo que hacen tus agentes, y dejar que use el ordenador por ti.
 
 Es el mismo Jarvis que el de Telegram: lo que le cuentas en un sitio lo sabe en el otro. Para instalarla: [La app de Windows](INSTALACION.md#8-la-app-de-windows).
 
@@ -20,11 +20,24 @@ No se abre sola al encender el PC, salvo que lo pidas (**Arrancar con Windows**,
 |---|---|---|
 | **Ventana** | Lo normal: chat, agenda, correo y encargos | Así se abre |
 | **Pequeño** | Un círculo en la esquina, para tenerlo a mano | Botón **Pequeño** o `Ctrl+Alt+J` |
-| **Grande** | Ocupa la pantalla | Botón **Grande** o `Ctrl+Alt+G`; con `Esc` vuelves |
+| **Grande** | Toda la pantalla, también la barra de tareas | Botón **Grande** o `Ctrl+Alt+G` |
 
-En pequeño, pulsa el círculo para hablarle o haz doble clic para agrandarlo. Se mueve arrastrando la barra de arriba.
+En pequeño, pulsa el círculo para hablarle o haz doble clic para agrandarlo. Se mueve arrastrando la barra de arriba. De **grande** se sale con `Esc` o con el botón **Salir de grande**, arriba a la derecha; `Alt+Tab` sigue funcionando.
 
-![Tamaño pequeño](../img/hud-pequeno.png)
+![Tamaño grande](../img/hud-grande.png)
+
+## Las pestañas
+
+Se abren dentro de la ventana, en cualquier tamaño. Con el botoncito que tienen al lado las sacas a su propia ventana.
+
+- **Mapa:** tus documentos del servidor. Salen solas las carpetas de `~/proyectos`, lo que hacen tus agentes y tu carpeta `Documentos`. Puedes buscar, leer, editar textos, descargar y abrir en el PC. Jarvis te lleva: «enséñame el presupuesto de la cocina».
+- **Chats:** tus chats de Claude Code del servidor y tus agentes, como el Programador. Aparecen solos; escríbeles desde ahí.
+- **Oficina:** quién trabaja para ti, qué hace ahora, qué te necesita y qué ha terminado. Pulsa a alguien para ver su ficha y hablar con él. Hay una mosca; no hace nada útil.
+- **Qué sé hacer:** todo lo que le puedes pedir, con ejemplos.
+
+![El mapa de documentos](../img/hud-mapa.png)
+
+![La oficina](../img/hud-oficina.png)
 
 ## Hablar con él
 
@@ -55,9 +68,8 @@ Clic izquierdo, muestra u oculta la ventana. Clic derecho, el menú:
 | Mostrar / ocultar | Enseña o esconde la ventana |
 | Hablar con Jarvis | Abre la voz, o te lleva al chat si no hay voz |
 | Cambiar tamaño | Entre pequeño y ventana |
-| Chats de Claude Code | Tus chats de Claude Code del servidor, como el Programador |
-| Qué sé hacer | Todo lo que le puedes pedir, con ejemplos |
-| Efectos 3D | Ver abajo. Apagados de serie |
+| Oficina, Mapa, Chats, Qué sé hacer | Abren esas pestañas |
+| Aspecto | Automático, completo o ligero ([ver abajo](#completo-o-ligero)) |
 | Salir del modo seguro | Solo aparece si la última vez no se cerró bien |
 | Escucha de «Hey Jarvis» | Con voz: deja de escuchar la llamada hasta que lo marques o reinicies la app |
 | Dejar que Jarvis use este PC | Permiso para abrir programas y usar ratón y teclado |
@@ -76,13 +88,20 @@ Clic izquierdo, muestra u oculta la ventana. Clic derecho, el menú:
 | `Ctrl+Alt+J` | Pequeño o ventana |
 | `Ctrl+Alt+G` | Grande |
 | `Ctrl+Alt+H` | Chats de Claude Code |
-| `Ctrl+Alt+O` · `Ctrl+Alt+M` | Oficina y mapa (con efectos 3D) |
+| `Ctrl+Alt+O` · `Ctrl+Alt+M` | Oficina y mapa |
 
-## Efectos 3D
+## Completo o ligero
 
-De serie, la app va en **modo ligero**: dibujo sencillo y sin usar la tarjeta gráfica. Todo funciona igual.
+La app tiene dos aspectos, y **hace lo mismo con los dos**:
 
-Los efectos 3D añaden un núcleo de partículas, una oficina con tu equipo de agentes y un mapa de tus documentos. **Actívalos solo si tu PC tiene una buena gráfica:** en uno sencillo pueden ir a tirones o llegar a bloquear Windows. Al activarlos, la app se reinicia y mide los primeros segundos; si van mal, vuelve sola al modo ligero.
+- **Completo:** en 3D. Un núcleo de partículas, la oficina por la que te mueves y el mapa como una constelación.
+- **Ligero:** dibujo sencillo, sin usar la tarjeta gráfica.
+
+**Lo elige sola.** Con una tarjeta gráfica dedicada, 3 GB de memoria gráfica o más y el controlador al día, sale completa. Con una gráfica integrada, o si no está segura, sale ligera. Al abrirse en 3D mide los primeros segundos; si va mal, vuelve sola a ligero y te lo dice.
+
+Para cambiarlo: icono junto al reloj → **Aspecto**. En un PC sencillo, el 3D puede ir a tirones o llegar a bloquear Windows.
+
+![La oficina en 3D](../img/hud-oficina-3d.png)
 
 ## Si va lento o se bloquea
 

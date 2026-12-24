@@ -250,7 +250,7 @@ async function guardar() {
   if (r.conflicto) { $('st2').textContent = 'conflicto'; toast(r.mensaje); $('bsave').disabled = false; return }
   if (r.error) { $('st2').textContent = 'error'; toast('No se pudo guardar: ' + r.error); $('bsave').disabled = false; return }
   editor.m = r.m; editor.sucio = false; $('st2').textContent = 'guardado ' + new Date().toLocaleTimeString('es-ES')
-  toast(r.sin_cambios ? 'No había cambios' : `Guardado (copia de seguridad hecha). Avisado el chat «${r.avisado}» y Jarvis.`)
+  toast(r.sin_cambios ? 'No había cambios' : `Guardado (copia de seguridad hecha).${r.avisado ? ` Avisado el chat «${r.avisado}».` : ''}`)
   pulso(editor.nodo)
 }
 async function descargar(n) {
@@ -380,6 +380,7 @@ function frame() {
   const r = await cargar(root)
   $('loading').remove()
   if (!r) { toast('No se pudo cargar el mapa: ¿está conectado el servidor?'); }
+  if (r && !r.hijos.length) $('hint').textContent = 'Todavía no hay documentos. Aquí salen solas las carpetas de ~/proyectos del servidor, lo que hagan tus agentes y tu carpeta Documentos. Dile a Jarvis: «créame un proyecto para…»'
   focus = root; etiquetas(); requestAnimationFrame(frame)
   for (const c of (await window.jarvis.mapaListo?.()) || []) await ordenJarvis(c) // órdenes que llegaron antes de abrirse
 })()

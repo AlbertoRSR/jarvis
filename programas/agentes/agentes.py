@@ -308,7 +308,7 @@ def listar(_a):
     for n in nombres():
         f = lee(RAIZ / n / ".agente" / "ficha.json"); r = respuestas(n); u = lee(r[-1]) if r else {}
         out.append({"nombre": n, "para": f.get("para", "")[:200], "motor": f.get("motor"), "permiso": f.get("permiso"),
-                    "en_la_app": encendido(n), "estado": "trabajando" if ocupado(n) else ("en pausa" if f.get("pausa") else "libre"),
+                    "en_la_app": encendido(n), "espera_respuesta": encendido(n) and preguntando(n), "estado": "trabajando" if ocupado(n) else ("en pausa" if f.get("pausa") else "libre"),
                     "horario": f.get("horario") or "", "ultima_respuesta": (u.get("respuesta") or u.get("error") or "")[:300], "cuando": u.get("fin", "")})
     return {"agentes": out, "motores_instalados": motores.instalados(), "motor_por_defecto": motores.motor_por_defecto()}
 

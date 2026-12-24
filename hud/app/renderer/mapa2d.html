@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Mapa de documentos · Jarvis</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="ventana2d.css">
+<style>
+body { display: grid; grid-template-rows: auto auto 1fr; }
+#q { width: min(320px, 34vw); background: #04101a; border: 1px solid var(--line); padding: 8px 11px; margin-left: auto; } header .x { margin-left: 0; }
+#res { position: absolute; right: 60px; top: 54px; width: min(480px, 80vw); max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--ion-dim); z-index: 5; }
+#res button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #0d2029; padding: 8px 12px; } #res button:hover, #res button:focus { background: rgba(95,227,255,.1); } #res small { display: block; color: var(--muted); }
+#mig { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 8px 14px; border-bottom: 1px solid #0c1f29; }
+#mig button { background: none; border: 1px solid transparent; color: var(--muted); padding: 3px 8px; } #mig button:hover { border-color: var(--line); color: var(--text); } #mig button:last-of-type { color: var(--ion); } #mig span { color: var(--ion-dim); }
+#todo { display: grid; grid-template-columns: 1fr; min-height: 0; } #todo.con { grid-template-columns: minmax(280px, 1fr) minmax(360px, 1.15fr); }
+#izq { overflow: auto; padding: 18px; }
+#burb { display: flex; flex-wrap: wrap; gap: 16px 14px; margin-bottom: 18px; }
+.burbuja { width: 132px; background: none; border: 0; text-align: center; padding: 4px; }
+.burbuja i { display: grid; place-items: center; margin: 0 auto 7px; border-radius: 50%; border: 1.5px solid var(--c); background: radial-gradient(circle, transparent 45%, color-mix(in srgb, var(--c) 26%, transparent)); font: 600 12px var(--f-data); font-style: normal; color: var(--c); }
+.burbuja b { display: block; font: 600 13px var(--f-display); letter-spacing: .04em; overflow-wrap: anywhere; } .burbuja:hover i { background: color-mix(in srgb, var(--c) 24%, transparent); }
+.arch { display: grid; grid-template-columns: 14px minmax(0,1fr) auto; gap: 9px; align-items: center; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #0c1f29; padding: 7px 6px; }
+.arch:hover { background: rgba(95,227,255,.06); } .arch.sel { background: rgba(95,227,255,.12); } .arch i { width: 8px; height: 8px; transform: rotate(45deg); } .arch span { overflow-wrap: anywhere; } .arch small { color: var(--muted); white-space: nowrap; }
+#der { border-left: 1px solid var(--line); background: #050d15; min-width: 0; min-height: 0; display: grid; grid-template-rows: auto 1fr auto; }
+#ph { padding: 13px 15px; border-bottom: 1px solid var(--line); } #ph h2 { margin: 0; font: 700 17px var(--f-display); overflow-wrap: anywhere; } #ph .m { color: var(--muted); font-size: 12px; } #pb { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+#pc { min-height: 0; overflow: auto; } #pc textarea { display: block; width: 100%; height: 100%; min-height: 260px; border: 0; outline-offset: -2px; resize: none; background: #020a10; padding: 12px; white-space: pre; tab-size: 2; }
+#pe { display: flex; justify-content: space-between; gap: 10px; padding: 5px 15px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); }
+.md { padding: 12px 18px; font: 14px/1.65 system-ui, "Segoe UI", sans-serif; } .md h1, .md h2, .md h3, .md h4 { font-family: var(--f-display); color: #fff; margin: 14px 0 6px; letter-spacing: 0; } .md code { background: #08202a; padding: 1px 5px; font: 12.5px var(--f-data); } .md pre { background: #041019; padding: 10px; overflow: auto; }
+.md table { border-collapse: collapse; margin: 8px 0; } .md td, .md th { border: 1px solid var(--line); padding: 4px 9px; text-align: left; }
+.img { display: grid; place-items: center; height: 100%; padding: 12px; } .img img { max-width: 100%; max-height: 100%; }
+@media (max-width: 760px) { #todo.con { grid-template-columns: 1fr; } #todo.con #izq { display: none; } }
+</style></head>
+<body>
+<header><h1>MAPA DE DOCUMENTOS</h1><button class="b" id="en3d" title="Necesita una buena tarjeta gráfica">Ver en 3D</button>
+  <input id="q" type="search" placeholder="Buscar archivo o carpeta…  (Ctrl+F)" autocomplete="off" aria-label="Buscar en el mapa"><button class="x" id="cerrar" title="Cerrar (Esc)" aria-label="Cerrar">✕</button></header>
+<nav id="mig" aria-label="Dónde estás"></nav>
+<div id="res" hidden></div>
+<div id="todo"><section id="izq" aria-label="Contenido"><div id="burb"></div><div id="archs"></div></section>
+  <aside id="der" hidden aria-label="Archivo"><div id="ph"><h2 id="pt"></h2><div class="m" id="pm"></div><div id="pb"></div></div><div id="pc"></div><div id="pe"><span id="e1"></span><span id="e2"></span></div></aside></div>
+<div id="toast" role="status"></div>
+<script src="mapa2d.js"></script>
+</body></html>

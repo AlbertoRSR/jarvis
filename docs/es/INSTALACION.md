@@ -130,7 +130,7 @@ Una ventana en tu PC para hablar con Jarvis y que él abra programas y webs. Sin
 
 El servidor tiene que aceptar conexiones SSH (`sudo apt install openssh-server`). Si el PC y el servidor no están en la misma casa, usa [Tailscale](https://tailscale.com/download) en los dos: crea una red privada sin abrir puertos. Con WSL2, instala también `openssh-server` en Ubuntu y pon `localhost` como servidor. Windows puede avisar de que no conoce el programa, porque no está firmado.
 
-**Cómo se usa, sus opciones y qué hacer si se bloquea:** [guía de Jarvis HUD](JARVIS-HUD.md). Va en modo ligero, sin 3D, para que funcione en cualquier PC.
+**Cómo se usa, sus opciones y qué hacer si se bloquea:** [guía de Jarvis HUD](JARVIS-HUD.md). Sale completa, en 3D, si tu PC tiene buena gráfica; si no, ligera.
 
 ### Jarvis lo hace en tu ordenador
 

@@ -283,7 +283,7 @@ Estas tareas programadas son tareas de Hermes (`hermes cron`) o del cron del usu
 
 ### Oficina 3D
 
-`hud/app/renderer/office3d.js` y `office-app.js` dibujan una oficina (Three.js) donde cada agente aparece en su mesa, en reuniones o con la mano levantada según el estado real del Kanban. No gasta tokens. `salamercados3d.js` añade la sala de trading (las cifras de sus pantallas son decorativas).
+`hud/app/renderer/office3d.js` y `office-app.js` dibujan una oficina (Three.js) donde cada agente aparece en su mesa, en reuniones o con la mano levantada según su estado real (`hud/server/oficina.py`: tablero de Hermes, becario y tus agentes; con la suscripción de Claude, solo tus agentes y tus avisos). No gasta tokens. `salamercados3d.js` añade la sala de trading (las cifras de sus pantallas son decorativas).
 
 ## 12. Programas fijos
 
@@ -291,7 +291,7 @@ Estas tareas programadas son tareas de Hermes (`hermes cron`) o del cron del usu
 |---|---|---|---|
 | youtuber | `programas/youtuber/youtuber.py`, `md_a_html.py`, `plantilla.html`; complemento `hermes/plugins/youtuber/`; cola `hermes/scripts/youtuber_cola.py` | Lee el vídeo o la lista, Gemini transcribe por tramos de 5 min, Claude Sonnet redacta guía, resumen explicado y detallado, monta un PDF con la plantilla y lo manda por Telegram. Modo normal o por lotes. | Solo en transcribir y redactar |
 | sesiones-claude | `programas/sesiones-claude/sesiones.py`; complemento `hermes/plugins/sesiones-claude/` | Lista los chats de Claude Code del servidor, lee sus respuestas y les escribe por su buzón oficial (o tecleando en su tmux); si tardan, un proceso aparte avisa por Telegram. | No |
-| Mapa de documentos | `hud/server/documentos.py`; complemento `hermes/plugins/mapa-documentos/` | Índice de los proyectos (configurados en `PROYECTOS`) que la app enseña en 3D; nunca muestra secretos ni carpetas de programas. Guardar desde la app hace copia `.bak` y lo apunta en el registro común. | No |
+| Mapa de documentos | `hud/server/documentos.py`; complemento `hermes/plugins/mapa-documentos/` | Índice de Jarvis, tus agentes, cada carpeta de `~/proyectos` y tus documentos: se hace solo, y la app lo enseña en 3D o en 2D; nunca muestra secretos ni carpetas de programas. Guardar desde la app hace copia `.bak` y lo apunta en el registro común. | No |
 | Periódico | `periodico/` (`CLAUDE.md`, `SECCIONES.md`, `herramientas/editar`, `maquetar.py`, `imagen`, `periodico.css`); `systemd/periodico.timer` (5:30) | Claude Code (Opus, suscripción) redacta la edición siguiendo `CLAUDE.md`; `maquetar.py` comprueba fuentes, secciones y repeticiones y genera el PDF. Respeta los límites de uso de la suscripción. | Redacción |
 | Índice de archivos | `hermes/scripts/mapa_indice.py` | Genera `~/.hermes/MAPA-INDICE.md` cada hora para que Jarvis busque con `grep` en vez de recorrer carpetas. | No |
 | Vigilante de salud | `programas/bin/vigilante-salud.py` (cron, cada 10 min) | Revisa Jarvis, Mauricio, sesiones de Claude, Google, claves, disco, memoria, tareas y servicios; avisa solo cuando algo cambia a mal (tras 2 revisiones) y cuando se arregla. | No |
@@ -309,7 +309,7 @@ Electron 33 para Windows (`hud/app/`, versión en `package.json`). Dependencias:
 | `main.js` | Proceso principal: ventana flotante, túnel SSH, contraseña del puente, llamadas al puente, cola de órdenes del PC, actualización automática. |
 | `preload.js` | Puente seguro entre la interfaz y el proceso principal (solo expone funciones concretas). |
 | `pc.js` | Órdenes del PC (nivel 1), con PowerShell fijo; gestos de juego con `SendInput`. |
-| `ligero.js` | Arranque seguro: marca si la app se cerró bien; si no, abre en modo seguro. |
+| `ligero.js` | Arranque: si la app se cerró bien (si no, modo seguro) y si la gráfica puede con el aspecto completo. |
 | `manos.js` | Arranca y vigila Windows-MCP y el segundo túnel. |
 | `manos_puerta.js` | Puerta delante de Windows-MCP: avisa antes de actuar y le hace soltar el ratón y el teclado después de cada acción. Sin ella, Windows-MCP 0.9.1 los retiene sin límite de tiempo. |
 | `discord.js` | Discord por RPC local. |
@@ -323,7 +323,8 @@ Electron 33 para Windows (`hud/app/`, versión en `package.json`). Dependencias:
 | `renderer/chats.js`, `chats.html` | Ventana de chats de Claude Code. |
 | `renderer/capacidades.js`, `capacidades.html` | «Qué sé hacer»: lo genera el servidor (`hud/server/capacidades.py`) leyendo con `ast`, sin ejecutarlos, el `SCHEMA` y los `EJEMPLOS` de los complementos. Nunca se queda desfasada. |
 | `renderer/office3d.js`, `office-app.js`, `figura3d.js`, `salamercados3d.js`, `office.html` | Oficina 3D. |
-| `renderer/fly3d.js`, `flybrain.js`, `flyworker-glue.js`, `flymap.js`, `brain-app.js`, `brain.html` | Extras de otro proyecto del autor (una mosca con conectoma real). Sus datos grandes no están en el repositorio. |
+| `renderer/mapa2d.js`, `oficina2d.js` | El mapa y la oficina del aspecto ligero: los mismos datos y órdenes, sin WebGL y dibujando solo cuando algo cambia. |
+| `renderer/fly3d.js`, `flymap.js`, `mosca-simple.js` | La mosca de la oficina 3D: su cuerpo, lo que va aprendiendo del sitio y las reglas con las que decide. |
 | `renderer/sounds.js` | Sonidos sintetizados con Web Audio. |
 | `fondo/` | Integración opcional con un fondo de pantalla animado (Wallpaper Engine). |
 
@@ -447,8 +448,7 @@ Orientativos; dependen del uso y de los precios de cada proveedor.
 ## 19. Limitaciones conocidas
 
 - La app es solo para **Windows 11**; el servidor, Linux con systemd de usuario.
-- Varias piezas tienen datos de ejemplo pensados para el autor (chats de `sesiones.py`, proyectos de `documentos.py`, secciones del periódico, cuentas de correo de la skill): hay que adaptarlos.
-- Las extras de la oficina 3D (mosca) necesitan datos que no están en el repositorio.
+- Varias piezas tienen datos de ejemplo pensados para el autor (secciones del periódico, cuentas de correo de la skill): hay que adaptarlos.
 - El taller y las misiones necesitan Claude Code instalado y con sesión iniciada; sus scripts están en `mantenimiento/taller/` (se instalan en `~/mantenimiento-jarvis/taller/`).
 - Las tareas programadas de Hermes (rutinas por horario, informe de trading, cola de YouTuber, índice de archivos, vigilante de salud) hay que registrarlas a mano.
 - En Telegram, los cambios de instrucciones no se notan hasta mandar `/new`.

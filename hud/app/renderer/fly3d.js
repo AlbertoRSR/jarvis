@@ -1,6 +1,6 @@
 import { createFlyMap } from './flymap.js'
-// Mosca 3D controlada por su conectoma real (ver flybrain.js / flyworker-glue.js).
-// LO QUE DECIDE EL CEREBRO (neuronas de salida reales):
+// La mosca de la oficina. Aquí está su cuerpo; lo que decide sale de unas reglas sencillas (mosca-simple.js).
+// LO QUE DECIDE:
 //   fibra gigante → despegue de huida · MN9 → sacar la trompa y comer · aDN1 → limpiarse las antenas
 //   MDN → andar hacia atrás · oDN1 (P9_oDN1) → velocidad al andar · DNa01/DNa02 izq./der. → giros
 // LO QUE SIENTE (entradas a neuronas sensoriales reales, en Hz):

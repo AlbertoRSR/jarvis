@@ -1,45 +1,33 @@
-// Ventana «Oficina 3D» de la app: oficina + mosca con su conectoma real, conectada al Kanban real.
+// Ventana «Oficina 3D» de la app: la oficina con quien trabaja de verdad para ti y su mosca.
 // Orden de arranque (v0.5): oficina → controles → tablero → mosca. La mosca es un extra: si falla su carga,
 // la oficina sigue funcionando y se avisa en su panel. (Cerrar/Escape están en office.html y van siempre.)
 import { createOffice } from './office3d.js'
+import { crearCerebroSimple } from './mosca-simple.js'
 
 const $ = id => document.getElementById(id)
-const office = createOffice($('world'))
+// Quién hay de verdad: con la suscripción de Claude, tus agentes; con Hermes, además, su equipo
+let gente = await window.jarvis.oficina().catch(() => null)
+if (!Array.isArray(gente?.personas)) gente = null
+const office = createOffice($('world'), gente ? { solo: gente.personas.map(p => p.id) } : {})
 $('loading').remove()
 let fly = null
 
 // ------------------------------------------------------------------ Kanban real → estado de cada agente
 // en marcha / revisión / lista → en su mesa · bloqueada → mano levantada
 // CEO con tarea «todo» (esperando al equipo) → sala de reuniones · sin tareas → sala de estar
-const PRIORITY = { blocked: 4, running: 3, review: 3, ready: 2, todo: 1 }
 let agentState = {}
-function fromKanban(items) {
-  const best = {}
-  for (const t of items || []) {
-    const p = PRIORITY[t.status] || 0
-    if (!p || (t.status === 'todo' && t.who !== 'ceo')) continue
-    if (!best[t.who] || p > best[t.who].p) best[t.who] = { p, t }
-  }
-  const map = {}
-  for (const k of new Set([...office.list().map(a => a.key), ...Object.keys(best)])) {
-    const b = best[k]
-    if (!b) { map[k] = { state: 'idle' }; continue }
-    const st = b.t.status === 'blocked' ? 'blocked' : b.t.status === 'todo' ? 'meeting' : 'working'
-    map[k] = { state: st, task: b.t.title }
-  }
-  return map
-}
 let tableroOk = false // false = todavía no se ha podido leer el tablero (no se inventa que están libres)
 async function refreshKanban() {
   try {
-    const st = await window.jarvis.status()
-    if (!st?.team?.ok) { // la consulta falló: se mantiene lo último conocido y se avisa
-      if (!tableroOk) { renderAgents() }
-      window.jarvis.log('oficina: sin datos del tablero (' + (st?.team?.error || 'sin respuesta') + ')')
-      return
+    const d = await window.jarvis.oficina()
+    if (!Array.isArray(d?.personas) || !d.ok) { // la consulta falló: se mantiene lo último conocido y se avisa
+      if (!tableroOk) renderAgents()
+      window.jarvis.log('oficina: sin datos (' + (d?.error || 'sin respuesta') + ')')
+      if (!Array.isArray(d?.personas) || !d.personas.length) return
     }
-    tableroOk = true
-    agentState = fromKanban(st?.team?.items)
+    tableroOk = true; gente = d
+    const ST = { trabajando: 'working', bloqueado: 'blocked', reunion: 'meeting' }
+    agentState = Object.fromEntries(d.personas.map(p => [p.id, { state: ST[p.estado] || 'idle', task: p.tarea, name: p.nombre }]))
     office.setAgents(agentState)
     renderAgents()
   } catch (e) { window.jarvis.log('oficina: ' + e) }
@@ -63,49 +51,20 @@ function renderAgents() {
 }
 
 // ------------------------------------------------------------------ mosca con su cerebro real
-const IN_LBL = { sugar: 'dulce', bitter: 'amargo', or56a: 'olor a tierra', lc4: 'algo se acerca', jo: 'antenas', p9L: 'explorar izq.', p9R: 'explorar der.' }
-const OUT_LBL = { fwd: 'andar', dnaL: 'girar izq.', dnaR: 'girar der.', mdn: 'atrás', gf: 'huida', mn9: 'comer', adn1: 'limpiarse' }
 const MODE_LBL = { dead: 'Muerta de hambre (renace en unos segundos)', stand: 'Quieta', walk: 'Andando', back: 'Andando hacia atrás', feed: 'Comiendo (trompa fuera)', groom: 'Limpiándose las antenas', fly: 'Volando', bonk: '¡Choque con un cristal!' }
-function meters(id, labels, cls) {
-  const box = $(id), m = {}
-  for (const [k, l] of Object.entries(labels)) { const d = document.createElement('div'); d.className = 'meter ' + cls; d.innerHTML = `<span>${l}</span><i><u></u></i><em>0</em>`; box.appendChild(d); m[k] = d }
-  return (vals, max) => { for (const k in m) { const v = vals[k] || 0; m[k].querySelector('u').style.width = Math.min(100, v / max * 100) + '%'; m[k].querySelector('em').textContent = v < 10 ? v.toFixed(1) : Math.round(v) } }
-}
-const setIn = meters('bIn', IN_LBL, 'in'), setOut = meters('bOut', OUT_LBL, 'out')
-function createRunner(onMsg) {
-  const w = new Worker('/flyworker.js')
-  w.onmessage = e => onMsg(e.data)
-  w.onerror = e => onMsg({ type: 'error', message: 'el hilo del cerebro falló: ' + (e.message || '') })
-  return { send: m => w.postMessage(m), stop: () => w.terminate() }
-}
+const createRunner = responde => crearCerebroSimple(responde)
 let lastUi = 0, lastSeizureLogged = null
 async function startFly() {
   const { addFly } = await import('./fly3d.js')
-  const r = await fetch('/fly/groups.json')
-  if (!r.ok) throw new Error('no se encuentra el mapa de neuronas (HTTP ' + r.status + ')')
-  const groups = await r.json()
   return addFly(office, {
-  createRunner, groups, parts: [location.origin + '/fly/conectoma.bin.gz'], onBrainMsg: toViewer,
+  createRunner, groups: null, parts: [],
   memory: window.jarvis.flyMemory ? { load: () => window.jarvis.flyMemory.load('mosca-1'), save: d => window.jarvis.flyMemory.save('mosca-1', d) } : null,
   onState: s => {
     const now = performance.now(); if (now - lastUi < 150) return; lastUi = now
     const b = s.brain
-    $('bStatus').textContent = b.status === 'activo' ? `${Math.round(b.ratio * 100)} % del tiempo real` : b.status
+    $('bStatus').textContent = ''
     $('bDoing').firstChild.textContent = MODE_LBL[s.mode] || s.mode
-    let dbg = $('bDbg'); if (!dbg) { dbg = document.createElement('div'); dbg.id = 'bDbg'; dbg.style.cssText = 'font: 10px "IBM Plex Mono", Consolas, monospace; color: #6f8f9c; margin: 2px 0 4px'; $('bDoing').after(dbg) }
-    dbg.textContent = 'diagnóstico: ' + (s.dbg || '')
     $('bWhere').textContent = (s.mode === 'fly' ? s.reason : 'en ' + s.spot) + ` · hambre ${Math.round(s.hunger * 100)} %` + (s.lives > 1 ? ` · vida n.º ${s.lives}` : '')
-    setIn(s.inputs, 300); setOut(s.outputs, 150)
-    if (b.lastSeizure && b.lastSeizure !== lastSeizureLogged) { // crisis: aviso en pantalla + todos los detalles en un archivo aparte
-      const sz = lastSeizureLogged = b.lastSeizure, hora = new Date(sz.when).toLocaleTimeString('es-ES'), id = 'crisis-' + new Date(sz.when).toISOString().replace(/[^0-9]/g, '').slice(0, 14)
-      window.jarvis.flyMemory?.save(id, sz)
-      window.jarvis.log(`mosca: CRISIS del cerebro n.º ${sz.n} a las ${hora} (${sz.hot} neuronas activas, ${sz.spikesPerSec} disparos/s); se reinicia su estado neuronal; detalles en mosca/${id}.json`)
-      const toast = document.createElement('div'); toast.textContent = `⚠ Crisis del cerebro de la mosca (n.º ${sz.n}) a las ${hora}: se ha reiniciado su actividad neuronal. Detalles guardados en mosca/${id}.json`
-      toast.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9;background:rgba(40,24,6,.95);color:#ffd06b;border:1px solid #ffb547;border-radius:8px;padding:8px 14px;font:12px "IBM Plex Mono",Consolas,monospace'
-      document.body.appendChild(toast); setTimeout(() => toast.remove(), 15000)
-    }
-    $('bFoot').innerHTML = b.N ? `<b>${b.N.toLocaleString('es-ES')}</b> neuronas · <b>${b.E.toLocaleString('es-ES')}</b> conexiones (FlyWire v783) · <b>${Math.round(b.spikesPerSec).toLocaleString('es-ES')}</b> disparos/s · ${b.hot} cerca del umbral` + (b.seizures ? ` · <b style="color:#ffb547">crisis del cerebro: ${b.seizures}</b>` : '')
-      : 'Conectoma real: FlyWire v783 · modelo de Shiu et al. (Nature 2024)'
   }
   })
 }
@@ -119,9 +78,7 @@ const pn = $('panels'); pn.onclick = () => {
   for (const s of ['.side', '.brain', '.title']) document.querySelector(s).style.display = on ? '' : 'none'
 }
 window.jarvis.onJarvisTalking(v => office.setJarvisTalking(v))
-// Con la ventana del cerebro abierta la mosca sigue viva aunque la oficina quede tapada (el proceso principal
-// desactiva además la congelación de esta ventana mientras tanto).
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!viewerPort) { office.pause(); fly?.pause() } } else { office.resume(); fly?.resume() } })
+document.addEventListener('visibilitychange', () => { if (document.hidden) { office.pause(); fly?.pause() } else { office.resume(); fly?.resume() } })
 const fmt = new Intl.DateTimeFormat('es-ES', { weekday: 'long', hour: '2-digit', minute: '2-digit' })
 const tick = () => { $('clock').textContent = fmt.format(new Date()) }; tick(); setInterval(tick, 15000)
 refreshKanban(); setInterval(refreshKanban, 20000)
@@ -169,47 +126,8 @@ function setupMind(f) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) f.saveMemory() })
 }
 
-// ------------------------------------------------------------------ ventana del cerebro (E3.0)
-// El proceso principal nos da un MessagePort conectado con la ventana del cerebro. Por él van los fotogramas de
-// disparos (del hilo del cerebro a la ventana) y las órdenes de la ventana (velocidad, pedir conexiones).
-let viewerPort = null, viewerReady = false // listo = la ventana ya ha cargado y ha dicho «hola»
-function toViewer(m) {
-  if (!viewerPort) return
-  if (m.type === 'frame') viewerPort.postMessage(m, [(m.list || m.bits).buffer])
-  else if (m.type === 'seizure') viewerPort.postMessage({ type: 'seizure', n: m.n, hotIds: m.hotIds, hot: m.hot, spikesPerSec: m.spikesPerSec })
-  else viewerPort.postMessage(m)
-}
-window.addEventListener('message', e => {
-  if (e.source !== window || !e.data) return
-  if (e.data.type === 'fly-port' && e.ports && e.ports[0]) {
-    try { viewerPort?.close() } catch { /* ya cerrado */ }
-    viewerPort = e.ports[0]
-    viewerPort.onmessage = ev => {
-      const m = ev.data || {}
-      if (m.type === 'hola') viewerReady = true
-      if (!fly) return viewerPort.postMessage({ type: 'sin-mosca' })
-      if (m.type === 'speed') fly.setSpeed(m.k)
-      else if (m.type === 'conexiones') fly.brainSend({ type: 'conexiones', i: m.i | 0, req: m.req })
-      else if (m.type === 'hola') { viewerPort.postMessage({ type: 'hola', speed: fly.speed }); fly.brainSend({ type: 'viewer', on: true }) }
-    }
-    viewerPort.start(); viewerReady = false
-    $('brainBtn')?.setAttribute('aria-pressed', 'true')
-  } else if (e.data.type === 'fly-viewer-off') {
-    try { viewerPort?.close() } catch { /* ya cerrado */ }
-    viewerPort = null; viewerReady = false
-    if (fly) { fly.brainSend({ type: 'viewer', on: false }); if (fly.speed !== 1) fly.setSpeed(1) } // al cerrar, la mosca vuelve a su ritmo
-    $('brainBtn')?.setAttribute('aria-pressed', 'false')
-  }
-})
-function setupBrainButton() {
-  const b = document.createElement('button'); b.className = 'btn'; b.id = 'brainBtn'; b.textContent = 'Cerebro'; b.setAttribute('aria-pressed', 'false')
-  b.title = 'Abre la ventana del cerebro de la mosca (sus 138 639 neuronas en 3D)'
-  ;($('mindBtn') || $('followFly')).after(b)
-  b.onclick = () => window.jarvis.openBrain?.()
-}
-
 // La mosca, al final y por separado: si falla, la oficina sigue (botón «Seguir a la mosca» desactivado).
-startFly().then(f => { fly = f; setupMind(f); setupBrainButton(); if (viewerPort && viewerReady) { f.brainSend({ type: 'viewer', on: true }); viewerPort.postMessage({ type: 'hola', speed: f.speed }) } }).catch(e => {
+startFly().then(f => { fly = f; setupMind(f) }).catch(e => {
   window.jarvis.log('oficina: la mosca no ha podido cargar: ' + (e?.message || e))
   $('bStatus').textContent = 'no disponible'
   $('bDoing').firstChild.textContent = 'La mosca no ha podido cargar'

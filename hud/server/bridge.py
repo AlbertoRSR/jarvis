@@ -625,6 +625,33 @@ def _mail():
     return items[:12]
 
 
+def _kanban():
+    """Todas las tareas del tablero de Hermes (también las hechas hace poco, para la oficina)."""
+    t = _run_json(["hermes", "kanban", "list", "--json"], timeout=30) or []
+    return t if isinstance(t, list) else t.get("tasks", [])
+
+
+def hud_oficina() -> dict:
+    """Quién hay, qué hace y el tablero (oficina.py), con Hermes o con la suscripción de Claude."""
+    import oficina
+    if chat_escrito.MODO_CLAUDE: return oficina.datos([])
+    e = hud_status()["team"]; k = _cached("kanban", 30, _kanban)
+    return oficina.datos(e.get("items") or [], "" if e.get("ok") else str(e.get("error") or "sin datos"), k.get("items"))
+
+
+def _panel(que):
+    """Agenda y correo en el modo suscripción: lo último que Jarvis ha mirado con los conectores de Claude (jarvis-herramienta panel)."""
+    try: d = json.loads((HERMES_HOME / "propio" / "panel.json").read_text())[que]
+    except (OSError, ValueError, KeyError): return {"ok": True, "items": [], "at": time.time(), "vacio": {"agenda": "Dile a Jarvis: «conecta mi calendario»", "mail": "Dile a Jarvis: «conecta mi correo»"}[que]}
+    return {"ok": True, "items": d["items"], "at": d["t"]}
+
+
+def _equipo_claude():
+    import oficina
+    _, tareas = oficina.agentes_propios()
+    return [{"id": t["id"], "who": t["who"], "status": t["status"], "title": t["title"]} for t in tareas if t["status"] == "running"]
+
+
 def _team():
     tasks = _run_json(["hermes", "kanban", "list", "--json"], timeout=30) or []
     tasks = tasks if isinstance(tasks, list) else tasks.get("tasks", [])
@@ -688,33 +715,8 @@ def _mauricio() -> list:
     return out + _becario(MAURICIO_DIR, "becario_mauricio")
 
 
-LAB_ESTADO = Path("/home/usuario/jarvis-hud/fly/fusion/ln/equipo/.sync/estado.json")
-
-
-def responder_duda(body: dict) -> dict:
-    """Respuesta de Tony, desde la app, a una duda del Equipo Full (la escribe dudas/responder.py)."""
-    r = _sp.run(["python3", str(LAB_ESTADO.parent.parent / "dudas" / "responder.py"), str(body.get("id", ""))[:60],
-                        str(body.get("texto", ""))[:6000], "app"], capture_output=True, text=True, timeout=20)
-    out = (r.stdout or r.stderr).strip()
-    return {"ok": out == "OK", "detalle": out[:200]}
-
-
-def _pc():
-    """Módulo de las simulaciones del Equipo Full en el PC de Tony (cola de trabajos y espejo de archivos)."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("puente_pc", str(LAB_ESTADO.parent.parent / "remoto" / "puente_pc.py"))
-    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
-
-
-def laboratorio() -> dict:
-    """Estado del Equipo Full (laboratorio 3D): fichas, pizarra, diario y puntuación. Solo lectura."""
-    try:
-        return {"ok": True, **json.loads(LAB_ESTADO.read_text(encoding="utf-8"))}
-    except Exception as e:  # sin datos todavía o archivo a medio escribir
-        return {"ok": False, "error": str(e)[:160]}
-
-
 def hud_status() -> dict:
+    if chat_escrito.MODO_CLAUDE: return {"agenda": _panel("agenda"), "mail": _panel("mail"), "team": _cached("team", 8, _equipo_claude)}
     team = _cached("team", 30, _team)
     bec = _cached("becario", 4, _becario)  # cambia rápido (un encargo puede durar 30 s): se mira a menudo
     mau = _cached("mauricio", 5, _mauricio)
@@ -1248,7 +1250,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
-        if n > (60_000_000 if self.path == "/lab/pc/resultado" else 3_000_000 if self.path == "/docs/guardar"
+        if n > (3_000_000 if self.path == "/docs/guardar"
                 else 6_000_000 if self.path == "/app/resultado" else 2_000_000):  # /app/resultado: capturas de pantalla (0.9.18)
             raise ValueError("petición demasiado grande")
         return json.loads(self.rfile.read(n) or b"{}")
@@ -1320,21 +1322,14 @@ class Handler(BaseHTTPRequestHandler):
             from urllib.parse import urlsplit, parse_qs
             q = parse_qs(urlsplit(self.path).query)
             return self._send(200, decisiones_juez(float((q.get("desde") or ["0"])[0]), float((q.get("espera") or ["0"])[0])))
+        if self.path == "/oficina":
+            if getattr(self, "ES_MOVIL", False): return self._send(403, {"error": "solo desde el PC"})
+            r = _cached("oficina", 4, hud_oficina)
+            return self._send(200, r["items"] or {"ok": False, "error": r.get("error") or "sin datos", "personas": [], "tablero": []})
         if self.path == "/status":
             return self._send(200, hud_status())
         if self.path == "/greeting":
             return self._send(200, hud_greeting())
-        if self.path == "/lab":
-            return self._send(200, laboratorio())
-        if self.path.startswith("/lab/pc/"):
-            from urllib.parse import urlsplit, parse_qs
-            u = urlsplit(self.path); q = parse_qs(u.query)
-            if u.path == "/lab/pc/manifiesto":
-                return self._send(200, _pc().manifiesto())
-            if u.path == "/lab/pc/archivo":
-                return self._send(200, _pc().archivo((q.get("ruta") or [""])[0]))
-            if u.path == "/lab/pc/trabajo":
-                return self._send(200, _pc().trabajo({"nucleos": (q.get("nucleos") or [""])[0], "libres": (q.get("libres") or [""])[0], "activos": (q.get("activos") or [""])[0]}, (q.get("solo_latido") or [""])[0] == "1"))
         self._send(404, {"error": "no existe"})
 
     def do_POST(self):
@@ -1358,18 +1353,6 @@ class Handler(BaseHTTPRequestHandler):
                 if getattr(self, "ES_MOVIL", False):
                     return self._send(403, {"error": "solo desde el PC"})
                 return self._send(200, guardar_grabacion(body))
-            if self.path == "/lab/pc/resultado":
-                return self._send(200, _pc().resultado(body))
-            if self.path == "/lab/reintentar":
-                r = _sp.run([str(LAB_ESTADO.parent / "reintentar.sh")], capture_output=True, text=True, timeout=60)
-                return self._send(200, {"ok": "OK" in (r.stdout or ""), "detalle": ((r.stdout or "") + (r.stderr or "")).strip()[-200:]})
-            if self.path == "/lab/chat":
-                r = _sp.run(["python3", str(LAB_ESTADO.parent.parent / "chat" / "decir.py"), "dueno", str(body.get("texto", ""))[:4000]],
-                            capture_output=True, text=True, timeout=20)
-                out = (r.stdout or r.stderr).strip()
-                return self._send(200, {"ok": out == "OK", "detalle": out[:200]})
-            if self.path == "/lab/respuesta":
-                return self._send(200, responder_duda(body))
             if self.path == "/live/session":
                 t = time.time()
                 mark_voice_activity("voz abierta")

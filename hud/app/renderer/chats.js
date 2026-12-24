@@ -4,7 +4,7 @@
 const api = window.jarvis.chats
 const $ = id => document.getElementById(id)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-const COLOR = { programador: '#5fe3ff', mosca: '#ffb547', 'equipo-full': '#ff8f5c', proyecto: '#b48cff', tutor: '#ff6fa8', redes: '#3dff9a' }
+const COLOR = { programador: '#5fe3ff' }
 const QUIEN = { dueno: 'Tony', jarvis: 'Jarvis (de tu parte)', companero: 'Otro chat', chat: '' }
 let chats = [], sel = null, ultimo = '', abiertos = new Set()
 
@@ -28,9 +28,10 @@ async function cargarLista() {
   const r = await api.listar()
   if (r.error) { $('list').innerHTML = `<div class="empty">${esc(r.error)}</div>`; return }
   chats = r.chats || []
+  if (!chats.length) { $('list').innerHTML = '<div class="empty">Todavía no tienes chats.</div>'; $('conv').innerHTML = '<div class="empty">Aquí salen solos tus chats de Claude Code del servidor y los agentes que cree Jarvis. Para empezar, dile a Jarvis: «crea el programador» o «quiero una IA que me lleve las facturas».</div>'; $('sub').textContent = 'servidor'; return }
   $('list').innerHTML = chats.map(c => `<button class="chat${c.chat === sel ? ' sel' : ''}" data-c="${esc(c.chat)}" style="--c:${COLOR[c.chat] || '#5fe3ff'}">
     <b><span class="dot ${!c.abierto ? 'off' : c.ocupado ? 'busy' : 'idle'}"></span>${esc(c.nombre)}</b>
-    <div class="st">${!c.abierto ? 'cerrado' : c.ocupado ? 'trabajando…' : 'esperando'}${c.minutos_desde_ultimo_mensaje != null ? ' · le escribiste hace ' + tiempo(c.minutos_desde_ultimo_mensaje) : ''}</div>
+    <div class="st">${!c.abierto ? (c.agente ? 'listo para tus encargos' : 'cerrado') : c.ocupado ? 'trabajando…' : 'esperando'}${c.minutos_desde_ultimo_mensaje != null ? ' · le escribiste hace ' + tiempo(c.minutos_desde_ultimo_mensaje) : ''}</div>
     ${c.ultima_respuesta ? `<div class="last">${esc(c.ultima_respuesta)}</div>` : ''}</button>`).join('')
   $('sub').textContent = `servidor · ${chats.filter(c => c.ocupado).length} trabajando ahora`
   if (sel) { const c = chats.find(x => x.chat === sel); if (c) { $('cpara').textContent = (c.ocupado ? '● trabajando · ' : '') + c.para_que } }
@@ -43,7 +44,7 @@ async function abrir(c) {
   for (const b of document.querySelectorAll('.chat')) b.classList.toggle('sel', b.dataset.c === c)
   const info = chats.find(x => x.chat === c) || {}
   $('cname').textContent = info.nombre || c; $('cpara').textContent = info.para_que || ''
-  $('conv').innerHTML = '<div class="empty">Cargando…</div>'; $('go').disabled = !info.abierto; $('arts').innerHTML = ''; titulos = {}
+  $('conv').innerHTML = '<div class="empty">Cargando…</div>'; $('go').disabled = !(info.abierto || info.agente); $('arts').innerHTML = ''; titulos = {}
   await cargarArtefactos(); ultimo = ''
   await cargarConv(true)
 }

@@ -31,7 +31,7 @@ Funciona sobre [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nou
 | Agentes propios | Crea agentes para un trabajo concreto, con su carpeta y su memoria, y los lleva por ti (con Claude Code, Codex o Gemini CLI) |
 | Claude Code | Hace de secretario de tus chats de Claude Code: les escribe y te cuenta lo que contestan |
 | Juez de voz | Una IA local pequeña, entrenada con tus frases, decide si una frase iba para Jarvis |
-| Oficina 3D | Opcional, para PC con buena gráfica: una oficina con tu equipo y un mapa 3D de los archivos de tus proyectos |
+| Oficina y mapa | Tu equipo y tus agentes trabajando, y un mapa de tus documentos. En 3D si tu PC tiene buena gráfica; si no, en 2D |
 
 Lista completa: [docs/es/CAPACIDADES.md](docs/es/CAPACIDADES.md) · Cómo funciona por dentro: [docs/es/ARQUITECTURA.md](docs/es/ARQUITECTURA.md)
 

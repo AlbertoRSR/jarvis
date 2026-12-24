@@ -832,7 +832,7 @@ export function createOffice(container, opts = {}) {
 
   const agents = {}
   const keys = () => Object.keys(agents)
-  ORDER.forEach(k => { agents[k] = makeAgent(k) })
+  ORDER.filter(k => !opts.solo || opts.solo.includes(k)).forEach(k => { agents[k] = makeAgent(k) })   // solo quien exista de verdad
   const taken = new Set()
   const stats = { wallCrossings: 0, unreachable: 0, log: [] }
   // Agente desconocido (p. ej. un perfil nuevo en el Kanban): aspecto automático y mesa libre.
@@ -878,7 +878,7 @@ export function createOffice(container, opts = {}) {
     else if (c.step === 'deliver') { WS.cups.add(); a.carry = null; c.step = 'rest'; goTo(a, rest); a.wait = 20 + Math.random() * 25 }
     else { a.carry = null; c.step = 'rest'; goTo(a, rest); a.wait = 15 + Math.random() * 20 }
   }
-  ORDER.forEach(k => pickIdle(agents[k], true))
+  keys().forEach(k => pickIdle(agents[k], true))
   SPARE.forEach(s => { s.owner = null })
   SPARE[0].owner = 'becario'; SEATS.becario = SPARE[0] // la mesa común del becario de Jarvis
 
