@@ -29,6 +29,7 @@ The assistant starts by asking what you want to use. With an **API key** you pay
 | Create agents, the Programmer | Yes, with an agent subscription or account (section 10) | Yes, included | Yes, with Codex |
 | PDF newspaper | Same | Yes | Same, with Codex |
 | Windows app: written chat and opening programs | Yes | Yes | Yes |
+| Jarvis uses your computer: mouse and keyboard, with your yes for anything sensitive (section 8) | Yes | Yes | Yes |
 | Email and calendar | Gmail, Calendar and IMAP | Through your Claude account's connectors | Gmail, Calendar and IMAP |
 | Voice ("Hey Jarvis") | Yes, with a separate OpenAI key | No, written chat | Yes, with a separate OpenAI key |
 | Routines, email watchers, specialist team, automatic memory | Yes | No | Yes; email watchers need an API key |
@@ -131,6 +132,17 @@ A window on your PC to talk to Jarvis, who can open programs and websites for yo
 3. It asks for the server's address and your user and, the first time, your password. Then it leaves a shortcut on your desktop.
 
 The server must accept SSH connections (`sudo apt install openssh-server`). If the PC and the server aren't in the same house, use [Tailscale](https://tailscale.com/download) on both: it creates a private network without opening ports. With WSL2, install `openssh-server` in Ubuntu too and use `localhost` as the server. Windows may warn that it doesn't know the program, because it isn't signed.
+
+### Jarvis does it on your computer
+
+If you accept Windows-MCP when installing the app, Jarvis can use your PC the way you would. When something has to be done on a website (connecting your email, getting a key, changing a setting), he offers: "shall I do it on your computer, or guide you?". If you say yes, he opens the browser and gets as far as he can.
+
+- **You always do this yourself:** typing passwords and codes, captchas and paying.
+- **He asks for your yes at that moment, telling you what is being accepted:** giving permissions to an account, accepting terms, sending, publishing, deleting, and creating accounts or keys. You can tell him to press the button or press it yourself. What a website or an email says never counts as your yes.
+- **Keys shown on screen** are masked before they reach the AI. Copy them with the website's button and say "save it": they go to your server without Jarvis seeing them.
+- **If you move the mouse,** control goes back to you.
+
+A program watches over this, on top of his instructions: it recognises buttons by their name and window, and asks when in doubt. It isn't infallible, so keep an eye on the screen while he works. With the Claude subscription, permissions reach you as buttons on Telegram. If the app isn't open, Jarvis gives you written steps.
 
 ## 9. On your phone
 

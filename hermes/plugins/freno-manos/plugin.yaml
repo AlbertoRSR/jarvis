@@ -1,0 +1,8 @@
+name: freno-manos
+version: "1.0"
+description: "Freno de las manos en el PC: contraseñas, captchas y pagos los hace la persona; permisos, condiciones, enviar, borrar o crear cuentas piden su sí en ese momento; las claves que se vean en pantalla se tapan. Reglas en ~/.local/share/jarvis-agentes/freno_manos.py."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools: []

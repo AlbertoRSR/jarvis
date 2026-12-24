@@ -4,6 +4,7 @@
       "Bash(jarvis-herramienta:*)",
       "Bash(jarvis-telegram:*)",
       "WebSearch",
+      "mcp__windows",
       "mcp__plugin_telegram_telegram__reply",
       "mcp__plugin_telegram_telegram__react",
       "mcp__plugin_telegram_telegram__edit_message",
@@ -13,11 +14,15 @@
       "Read(~/.claude/channels/**)",
       "Read(~/.claude/.credentials.json)",
       "Read(~/.jarvis/.env)",
+      "Read(~/.config/jarvis-apps/**)",
       "Read(~/.ssh/**)",
       "Bash(sudo:*)"
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      { "matcher": "mcp__windows__.*", "hooks": [ { "type": "command", "command": "$HOME/.local/bin/jarvis-herramienta freno" } ] }
+    ],
     "SessionStart": [
       { "hooks": [ { "type": "command", "command": "$HOME/.local/bin/jarvis-herramienta contexto" } ] }
     ]

@@ -208,6 +208,10 @@ Each job for the team costs much more than talking to Jarvis, so it only uses it
 - **Document map.** The app shows your project files as 3D bubbles. Jarvis can find a document and fly you to it, or open the chats window.
   - "Show me the sales report on the map", "Open the document map", "Open the chats window"
 
+### He does it on your computer
+
+- "Connect my Gmail", "get me a Groq key", "change this setting": he offers to do it on your PC. He stops at passwords, captchas and payments, which are yours, and asks for your yes before giving permissions, accepting terms, sending, publishing or deleting ([how it works](INSTALL.md#jarvis-does-it-on-your-computer)).
+
 ### Your own agents and the Programmer
 
 Jarvis can **create an AI for a specific job**, with its own folder, instructions, memory and, if you like, schedule. Tell him the problem and he picks: often a program or a routine is enough. Agents work with Claude Code, Codex or Gemini CLI.

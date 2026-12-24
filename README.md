@@ -54,6 +54,7 @@ It opens an assistant (type `2` for English) that asks whether you want to use a
 You don't need to know which piece you need: tell him the problem.
 
 - "**I want an AI that handles my company's invoices.**" He asks the essentials, picks the simplest thing that works (a program, a routine, an agent), tells you the plan and what it uses up, and builds it once you say yes. Or he teaches you how.
+- "**Connect my Gmail.**" He offers to do it on your computer. You type the passwords, and he stops before each permission.
 - "**Make me a newspaper about architecture and football.**"
 - "**Tell me when the supplier writes.**"
 - "**Tell the programmer I'm not getting my morning reminder.**" The Programmer is an agent that maintains and fixes your Jarvis.

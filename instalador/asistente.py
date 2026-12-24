@@ -581,7 +581,7 @@ def copiar_claude(cfg):
         if not solo_si_falta: lista.append(d)
     M = REPO / "modo-claude"; BIN = CASA / ".local/bin"
     pon(M / "CLAUDE.md", CASA_CLAUDE / "CLAUDE.md"); pon(M / "settings.json", CASA_CLAUDE / ".claude/settings.json")
-    for s in ("primer-encuentro", "montar-una-ia"): pon(REPO / f"hermes/skills/jarvis/{s}/SKILL.md", CASA_CLAUDE / f".claude/skills/{s}/SKILL.md")
+    for s in ("primer-encuentro", "montar-una-ia", "usar-el-pc-como-una-persona"): pon(REPO / f"hermes/skills/jarvis/{s}/SKILL.md", CASA_CLAUDE / f".claude/skills/{s}/SKILL.md")
     for p in ("bienvenida", "agentes"):
         for f in (REPO / "hermes/plugins" / p).glob("*.*"): pon(f, HC / "plugins" / p / f.name)
     for f in (REPO / "programas/agentes").glob("*.py"): pon(f, CASA / ".local/share/jarvis-agentes" / f.name)
@@ -603,6 +603,10 @@ def copiar_claude(cfg):
                 if f.is_file(): pon(f, CASA / "jarvis-hud" / x / f.relative_to(REPO / "hud" / x))
         for f in (REPO / "hermes/plugins/pc-control").glob("*.*"): pon(f, HC / "plugins/pc-control" / f.name)
         pon(REPO / "programas/sesiones-claude/sesiones.py", CASA / ".local/share/sesiones-claude/sesiones.py"); pon(REPO / "hud/construir-app.sh", CASA / "jarvis-hud/construir-app.sh")
+        w = CASA / ".config/jarvis-apps/windows-mcp.json"   # contraseña de las manos: la leen el puente y manos_proxy.py, nunca la IA
+        if not w.exists():
+            w.parent.mkdir(parents=True, exist_ok=True); w.parent.chmod(0o700)
+            fd = os.open(w, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); os.write(fd, json.dumps({"token": secrets.token_urlsafe(32), "puerto": puertos().get("JARVIS_MANOS_PORT", 8775)}).encode()); os.close(fd)
         pon(M / "jarvis-hud-bridge.service", CASA / ".config/systemd/user/jarvis-hud-bridge.service")
     (CASA_CLAUDE / "programas").mkdir(exist_ok=True); (HC / "propio").mkdir(parents=True, exist_ok=True); (HC / "modo-claude").touch()
     if not (CASA_CLAUDE / "MEMORIA.md").exists(): (CASA_CLAUDE / "MEMORIA.md").write_text("# Memoria\n\n")
@@ -613,6 +617,7 @@ def copiar_claude(cfg):
         (HC / "propio/bienvenida-pendiente").touch()
         (HC / "propio/perfil.json").write_text(json.dumps({"nombre": cfg["nombre"], "idioma": "English" if IDIOMA == "en" else "español"}, ensure_ascii=False))
     (HC / "propio/ia.json").write_text(json.dumps({"agentes": "claude"}))
+    (HC / "manos.json").write_text(json.dumps({"mcpServers": {"windows": {"command": "python3", "args": [str(CASA / ".local/share/jarvis-agentes/manos_proxy.py")]}} if cfg.get("pc") else {}}))
     INST.mkdir(parents=True, exist_ok=True)
     CASA_CLAUDE.chmod(0o700); HC.chmod(0o700)   # solo para este usuario del ordenador
     INST.joinpath("manifiesto.txt").write_text("".join(f"{hashlib.sha256(d.read_bytes()).hexdigest()}  {d}\n" for d in lista))

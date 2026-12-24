@@ -379,6 +379,9 @@ def peticion_docs(handler, metodo: str) -> bool:
                 raise ValueError("servicio desconocido")
             log.info("permiso de %s guardado", servicio)
             return handler._send(200, {"ok": True}) or True
+        if metodo == "POST" and ruta == "/app/clave":   # clave copiada por la persona en su PC
+            import claves; b = handler._body()
+            return handler._send(200, claves.guardar(HERMES_HOME, b.get("nombre"), b.get("valor"))) or True
         if metodo == "GET" and ruta == "/app/windows-mcp":  # 0.9.19: contraseña del Windows-MCP del PC (solo la app, por el túnel)
             try:
                 conf = json.loads((Path.home() / ".config/jarvis-apps/windows-mcp.json").read_text())
@@ -1458,22 +1461,6 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
         ".webmanifest": "application/manifest+json", ".json": "application/json"}
 
 
-def mismo_usuario(cliente, tambien=()):
-    """24/12/2026: ¿el programa que abre esta conexión local es de este usuario de Linux (o de los uid de `tambien`)?
-    127.0.0.1 es común a todos los usuarios del servidor; esto lo dice el núcleo (/proc/net/tcp)."""
-    import socket
-    try:
-        ip, p = cliente[:2]
-        quien = "".join(f"{b:02X}" for b in reversed(socket.inet_aton(ip))) + f":{p:04X}"
-        for l in Path("/proc/net/tcp").read_text().splitlines()[1:]:
-            c = l.split()
-            if c[1] == quien:
-                return int(c[7]) in {os.getuid(), *tambien}
-    except (OSError, ValueError, IndexError):
-        pass
-    return False
-
-
 class MobileHandler(Handler):
     ES_MOVIL = True  # el móvil no puede mandar grabaciones
     server_version = "JarvisMobile/0.1"
@@ -1481,7 +1468,7 @@ class MobileHandler(Handler):
     def _authorized(self) -> bool:
         # La cabecera de Tailscale la podría escribir cualquier usuario del servidor: solo vale si la conexión la abre
         # Tailscale (root) o este mismo usuario.
-        if not mismo_usuario(self.client_address, (0,)):
+        if not puertos.mismo_usuario(self.client_address, (0,)):
             log.warning("móvil: conexión de otro usuario del servidor, rechazada"); return False
         login = self.headers.get("Tailscale-User-Login", "").strip().lower()
         try:

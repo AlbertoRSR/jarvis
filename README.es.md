@@ -54,6 +54,7 @@ Se abre un asistente que te pregunta si quieres usar una **clave de API o tu sus
 No hace falta saber qué pieza necesitas: cuéntale el problema.
 
 - «**Quiero una IA que me lleve las facturas de mi empresa.**» Te pregunta lo imprescindible, elige lo más sencillo que sirva (un programa, una rutina, un agente), te cuenta el plan y lo que gasta, y lo monta cuando le dices que sí. O te enseña a hacerlo.
+- «**Conéctame el Gmail.**» Se ofrece a hacerlo en tu ordenador. Las contraseñas las pones tú, y para antes de cada permiso.
 - «**Hazme un periódico sobre arquitectura y fútbol.**»
 - «**Avísame cuando me escriba el proveedor.**»
 - «**Dile al programador que por las mañanas no me llega el aviso.**» El Programador es un agente que mantiene y arregla tu Jarvis.

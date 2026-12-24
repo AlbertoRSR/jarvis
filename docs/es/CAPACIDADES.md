@@ -206,6 +206,10 @@ Cada encargo al equipo cuesta bastante más que hablar con Jarvis, así que solo
 - **Mapa de documentos.** La app enseña los archivos de tus proyectos como burbujas en 3D. Jarvis puede buscar un documento y llevarte volando hasta él, o abrir la ventana de chats.
   - «Enséñame en el mapa el informe de ventas», «Abre el mapa de documentos», «Ábreme la ventana de chats»
 
+### Lo hace él en tu ordenador
+
+- «Conéctame el Gmail», «sácame una clave de Groq», «cambia este ajuste»: se ofrece a hacerlo en tu PC. Para en contraseñas, captchas y pagos, que son tuyos, y pide tu sí antes de dar permisos, aceptar condiciones, enviar, publicar o borrar ([cómo funciona](INSTALACION.md#jarvis-lo-hace-en-tu-ordenador)).
+
 ### Agentes propios y el Programador
 
 Jarvis puede **crear una IA para un trabajo concreto**, con su carpeta, sus instrucciones, su memoria y, si quieres, su horario. Se lo pides contándole el problema y él elige: muchas veces basta con un programa o una rutina. Trabajan con Claude Code, Codex o Gemini CLI.

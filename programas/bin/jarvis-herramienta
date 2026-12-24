@@ -56,12 +56,22 @@ def main():
     n = sys.argv[1]
     if n == "contexto":   # al empezar cada conversación: si la primera está pendiente, lo recuerda
         c = complemento("bienvenida").contexto(platform="telegram"); print((c or {}).get("context", "")); return 0
+    if n == "freno":   # gancho PreToolUse de Claude Code: decide antes de cada uso de las manos
+        sys.path.insert(0, str(CASA / ".local/share/jarvis-agentes"))
+        try:
+            import freno_manos
+            e = json.load(sys.stdin); que, por = freno_manos.decidir(e.get("tool_name"), e.get("tool_input"))
+        except Exception as x: que, por = "no", f"el freno de las manos ha fallado ({type(x).__name__}): no sigas con el ratón y díselo"
+        if que != "si": print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask" if que == "preguntar" else "deny", "permissionDecisionReason": por if que == "preguntar" else "PARA: " + por}}, ensure_ascii=False))
+        return 0
     crudo = sys.stdin.read() if sys.argv[2:3] == ["-"] else (sys.argv[2] if len(sys.argv) > 2 else "{}")
     try: a = json.loads(crudo or "{}")
     except ValueError as e: print(f"ERROR: el JSON no es válido: {e}"); return 1
     if n == "aviso": r = aviso(a)
     elif n == "pc":   # el complemento pc-control: órdenes para la app de Windows
-        m = complemento("pc-control"); r = m.handle(a) if a else json.dumps(m.SCHEMA["parameters"], ensure_ascii=False)
+        sys.path.insert(0, str(CASA / ".local/share/jarvis-agentes")); import freno_manos
+        que, por = freno_manos.decidir("pc", a)
+        m = complemento("pc-control"); r = f"ERROR: PARA: {por}." + (" Hazlo con las manos (mcp__windows__): ahí se le pregunta." if que == "preguntar" else "") if que != "si" else m.handle(a) if a else json.dumps(m.SCHEMA["parameters"], ensure_ascii=False)
     elif n in ("bienvenida", "agentes"): r = getattr(complemento(n), n)(a)
     else: r = "ERROR: herramientas: bienvenida, agentes, aviso, pc"
     print(r); return 1 if str(r).startswith("ERROR") else 0

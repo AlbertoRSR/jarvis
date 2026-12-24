@@ -16,7 +16,7 @@ ACCIONES = ["gestos_juego", "abrir_app", "abrir_web", "abrir_carpeta", "escribir
             "ir_a_pestana", "cerrar_app", "cerrar_pestana", "bloquear", "discord", "spotify", "ver_pantalla",
             "hud", "apagar", "cancelar_apagado", "estado_pc", "buscar_archivo", "abrir_archivo", "volumen_app", "clip", "simulaciones", "que_se_hacer", "version_app", "actualizar_app",
             "juegos", "abrir_juego", "cerrar_juego", "tiempo_juego", "instalar_juego", "desinstalar_juego",
-            "rendimiento", "recomendar_juego", "ofertas", "deseados_guardar"]  # 1.1-1.3: juegos
+            "rendimiento", "recomendar_juego", "ofertas", "deseados_guardar", "guardar_clave"]  # 1.1-1.3: juegos
 TIEMPOS = BASE / "tiempos-pc.log"  # 0.9.17: cuánto tarda cada orden de punta a punta (para medir la velocidad)
 
 
@@ -136,6 +136,8 @@ SCHEMA = {
         "ver algo («¿qué pone aquí?», «¿dónde está el botón de…?», comprobar que algo ha salido bien), no por costumbre: "
         "cada captura cuesta y es su pantalla.\n"
         "- que_se_hacer: abre en su PC la ventana «Qué sé hacer» (la chuleta con todo lo que sabes hacer y ejemplos).\n"
+        "- guardar_clave (clave: ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|VOICE_TOOLS_OPENAI_KEY|GROQ_API_KEY|XAI_API_KEY): guarda en el servidor "
+        "la clave que la persona ACABA DE COPIAR en la web, sin que tú la veas. Nunca la leas, la captures ni le pidas que te la dicte o la pegue en el chat.\n"
         "- version_app: qué versión de tu app (Jarvis HUD) tiene el PC y si hay una más nueva en el servidor.\n"
         "- actualizar_app: «actualízate»: la app se baja la versión nueva, se instala y se reinicia sola (unos segundos "
         "sin voz). Si Tony está en una llamada, lo hace en cuanto cuelgue: díselo. Además se actualiza sola de noche.\n"
@@ -226,6 +228,7 @@ SCHEMA = {
             "canal": {"type": "string", "description": "discord entrar: canal de voz."},
             "usuario": {"type": "string", "description": "discord volumen: a quién."},
             "volumen": {"type": "integer", "description": "discord volumen 0-200 / spotify volumen 0-100."},
+            "clave": {"type": "string", "enum": ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "VOICE_TOOLS_OPENAI_KEY", "GROQ_API_KEY", "XAI_API_KEY"], "description": "guardar_clave."},
             "confirmado": {"type": "boolean", "description": "cerrar_app, cerrar_pestana y atajos que cierran: true solo si Tony ha dicho que sí."},
         },
         "required": ["accion"],
@@ -356,7 +359,7 @@ def handle(args, **_kw):
         args_app = {k: a.get(k) for k in ("que", "servidor", "canal", "usuario", "volumen")}
     if accion == "instalar_juego" and str(a.get("tienda") or "steam") == "steam":
         args_app["steam"] = _steam_buscar(str(a.get("nombre")))
-    for k in ("modo", "segundos", "forzar", "programa", "nivel", "ruta", "que", "panel", "donde", "tienda", "disco", "gestos", "repetir", "hasta", "fotos", "max_s"):  # 0.9.20
+    for k in ("modo", "segundos", "forzar", "programa", "nivel", "ruta", "que", "panel", "donde", "tienda", "disco", "clave", "gestos", "repetir", "hasta", "fotos", "max_s"):  # 0.9.20
         if a.get(k) is not None and accion != "discord":
             args_app[k] = a.get(k)
     rid = secrets.token_hex(6)

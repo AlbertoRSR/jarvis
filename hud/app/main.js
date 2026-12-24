@@ -806,6 +806,12 @@ async function ejecutarPCAhora(c) {
     return responder(c, hecho.length ? { ok: true, detalle: 'HUD: ' + hecho.join('; ') } : { ok: false, detalle: 'Falta modo (grande|normal|pequeno) o panel (mapa|chats|oficina|capacidades)' })
   }
   if (c.accion === 'que_se_hacer') { abrirCapacidades(); return bridge('POST', '/app/resultado', { id: c.id, ok: true, detalle: 'Abierta la ventana «Qué sé hacer»' }, 10000).catch(() => {}) }
+  if (c.accion === 'guardar_clave') { // la persona ha copiado una clave: va al servidor sin que la vea la IA ni quede en el registro
+    const { clipboard } = require('electron'); const valor = clipboard.readText()
+    try { r = await bridge('POST', '/app/clave', { nombre: String(c.args?.clave || ''), valor }, 15000); if (r.ok) clipboard.clear() } catch { r = { ok: false, detalle: 'No he podido guardarla' } }
+    log(`app: guardar_clave ${c.args?.clave} → ${r.ok ? 'guardada' : 'no'}`)
+    return bridge('POST', '/app/resultado', { id: c.id, ok: !!r.ok, detalle: r.detalle }, 10000).catch(() => {})
+  }
   if (c.accion === 'version_app' || c.accion === 'actualizar_app') { // la propia app: no depende del permiso de usar el PC
     try { r = await (c.accion === 'version_app' ? estadoVersion() : pedirActualizacion('Jarvis')) } catch (e) { r = { ok: false, detalle: String(e.message || e).slice(0, 300) } }
     log(`app: ${c.accion} → ${r.detalle}`)

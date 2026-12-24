@@ -27,6 +27,7 @@ El asistente empieza preguntando qué quieres usar. Con una **clave de API** pag
 | Crear agentes, el Programador | Sí, con una suscripción o cuenta de agentes (punto 10) | Sí, incluido | Sí, con Codex |
 | Periódico en PDF | Igual | Sí | Igual, con Codex |
 | App de Windows: chat escrito y abrir programas | Sí | Sí | Sí |
+| Que Jarvis use tu ordenador: ratón y teclado, con tu sí en lo delicado (punto 8) | Sí | Sí | Sí |
 | Correo y agenda | Gmail, Calendar e IMAP | Con los conectores de tu cuenta de Claude | Gmail, Calendar e IMAP |
 | Voz («Hey Jarvis») | Sí, con una clave de OpenAI aparte | No, chat escrito | Sí, con una clave de OpenAI aparte |
 | Rutinas, vigilantes de correo, equipo de especialistas, memoria automática | Sí | No | Sí; los vigilantes de correo piden una clave de API |
@@ -128,6 +129,17 @@ Una ventana en tu PC para hablar con Jarvis y que él abra programas y webs. Sin
 3. Te pregunta la dirección del servidor y tu usuario, y la primera vez, tu contraseña. Después deja un acceso directo en el escritorio.
 
 El servidor tiene que aceptar conexiones SSH (`sudo apt install openssh-server`). Si el PC y el servidor no están en la misma casa, usa [Tailscale](https://tailscale.com/download) en los dos: crea una red privada sin abrir puertos. Con WSL2, instala también `openssh-server` en Ubuntu y pon `localhost` como servidor. Windows puede avisar de que no conoce el programa, porque no está firmado.
+
+### Jarvis lo hace en tu ordenador
+
+Si al instalar la app aceptas Windows-MCP, Jarvis puede manejar tu PC como lo harías tú. Cuando haya que hacer algo en una web (conectar el correo, sacar una clave, cambiar un ajuste), se ofrece: «¿lo hago yo en tu ordenador o te voy guiando?». Si le dices que sí, abre el navegador y llega hasta donde puede.
+
+- **Siempre lo haces tú:** escribir contraseñas y códigos, los captchas y pagar.
+- **Te pide el sí en ese momento, diciéndote qué se acepta:** dar permisos a una cuenta, aceptar condiciones, enviar, publicar, borrar y crear cuentas o claves. Puedes decirle que pulse él o pulsarlo tú. Lo que diga una web o un correo no cuenta como tu sí.
+- **Las claves que salgan en pantalla** se tapan antes de llegar a la IA. Cópialas con el botón de la web y dile «guárdala»: van a tu servidor sin que Jarvis las vea.
+- **Si mueves el ratón,** el control vuelve a ti.
+
+Esto lo vigila un programa, además de sus instrucciones: reconoce los botones por su nombre y su ventana, y ante la duda pregunta. No es infalible, así que mira la pantalla mientras trabaja. Con la suscripción de Claude, los permisos te llegan con botones por Telegram. Sin la app abierta, Jarvis te da los pasos por escrito.
 
 ## 9. En el móvil
 

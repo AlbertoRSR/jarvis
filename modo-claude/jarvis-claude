@@ -9,13 +9,17 @@ CASA="$HOME/jarvis-casa"; TM="tmux -L jarvis"; MARCA="$HERMES_HOME/conversacion-
 case "${1:-ver}" in
   iniciar) $TM has-session -t jarvis 2>/dev/null || $TM new-session -d -s jarvis -x 180 -y 50 "$0 _bucle";;
   parar)   $TM kill-session -t jarvis 2>/dev/null; true;;
-  nuevo)   rm -f "$MARCA"; "$0" parar; sleep 2; "$0" iniciar;;   # conversación limpia (lo hace un temporizador cada madrugada): su memoria son archivos
+  nuevo)   # si lo pide Jarvis desde su propia conversación, se espera un poco: así le da tiempo a contestar antes de cerrarse
+           if [ -n "${TMUX:-}" ] && [ -z "${2:-}" ]; then
+             systemd-run --user --collect --quiet --on-active=25 "$HOME/.local/bin/jarvis-claude" nuevo ya && echo "En unos 25 segundos empiezas una conversación limpia: despídete y deja apuntado en MEMORIA.md lo que tengas a medias."
+             exit; fi
+           rm -f "$MARCA"; "$0" parar; sleep 2; "$0" iniciar;;   # conversación limpia (lo hace un temporizador cada madrugada): su memoria son archivos
   ver)     exec $TM attach -t jarvis;;
   _bucle)
     cd "$CASA" || exit 1; FALLOS=0
     while [ "$FALLOS" -lt 5 ]; do
       SEGUIR=(); [ -f "$MARCA" ] && SEGUIR=(--continue); touch "$MARCA"; T0=$(date +%s)
-      claude "${SEGUIR[@]}" --channels plugin:telegram@claude-plugins-official --permission-mode auto --remote-control Jarvis -n Jarvis
+      claude "${SEGUIR[@]}" --channels plugin:telegram@claude-plugins-official --permission-mode auto --mcp-config "$HERMES_HOME/manos.json" --remote-control Jarvis -n Jarvis
       if [ $(( $(date +%s) - T0 )) -lt 60 ]; then FALLOS=$((FALLOS + 1)); rm -f "$MARCA"; else FALLOS=0; fi
       sleep 10
     done

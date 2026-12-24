@@ -35,6 +35,7 @@ Mira `agentes listar` antes de contar con un agente: si no hay ningún motor ins
 Con su sí, ponte ya: deja hecho todo lo que no dependa de esa persona y enséñale algo que funcione hoy, aunque falte conectar una parte.
 - **Permisos justos.** Empieza con `editar`. `programas`, `red` u otras carpetas, solo si el trabajo lo pide, y dile qué abre cada cosa. Mejor copiar lo que necesita a su `entrada/` que abrirle una carpeta grande.
 - **Instrucciones del agente:** objetivo, de dónde sale cada cosa, cómo es un buen resultado, casos raros y qué deja para una persona. Con las palabras de Tony. Las reglas generales (pedir permiso, no inventar, memoria) ya las lleva.
+- **Cuentas, webs y ajustes que hagan falta:** ofrécete a hacerlo tú en su ordenador y pide su sí en cada punto que lo necesite (skill `usar-el-pc-como-una-persona`). A la persona, solo lo que tiene que hacer ella.
 - **Horario** solo después de que haya salido bien a mano.
 
 ## 5. Pruébalo de verdad

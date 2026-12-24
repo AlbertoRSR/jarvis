@@ -5,6 +5,8 @@ description: Qué hacer cuando te falta un permiso, una autorización de cuenta 
 
 # Permisos y autorizaciones
 
+Si puedes usar su ordenador, ofrécete primero a hacerlo tú hasta el punto en que haga falta su sí (skill `usar-el-pc-como-una-persona`). Lo de abajo es para cuando no puedes o prefiere hacerlo él.
+
 ## Cuando necesitas que Tony haga algo él
 (abrir un enlace, autorizar o reautorizar una cuenta, darte un código, iniciar sesión): **no te pares ni le preguntes si quiere**, toma la iniciativa.
 1. Prepara tú todo lo que puedas (por ejemplo, genera el enlace de autorización).
