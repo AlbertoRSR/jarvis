@@ -10,6 +10,12 @@ NUEVO=$(jq -c '{h5_pct: .rate_limits.five_hour.used_percentage, h5_reinicia: .ra
                | with_entries(select(.value != null))' <<<"$IN" 2>/dev/null) || exit 0
 [ -n "$NUEVO" ] && [ "$NUEVO" != "{}" ] || exit 0
 VIEJO=$(cat "$L" 2>/dev/null); jq -e . >/dev/null 2>&1 <<<"$VIEJO" || VIEJO='{}'
+# 24/12: Tony recargó el límite el martes 22 (misma hora de renovación, uso de vuelta a 0) y los chats parados seguían
+# enseñando el 98 % de antes. Un salto semanal de más de 15 puntos con un dato de hace menos de 30 min no es real: se ignora.
+if [ -n "$(find "$L" -mmin -30 2>/dev/null)" ]; then
+  NUEVO=$(jq -c --argjson o "$VIEJO" 'if (.sem_pct != null and $o.sem_pct != null and .sem_reinicia != null and $o.sem_reinicia != null
+    and (.sem_reinicia|floor) == ($o.sem_reinicia|floor) and (.sem_pct - $o.sem_pct) > 15) then del(.sem_pct, .sem_reinicia) else . end' <<<"$NUEVO")
+fi
 # 19/12: un chat parado sigue enseñando en su línea de estado el ÚLTIMO dato que vio (horas atrás) y lo volvía a guardar
 # encima del bueno (29 % → 15 %). Dentro del mismo periodo (misma hora de renovación) el uso solo puede SUBIR: se queda el mayor.
 # Un periodo más nuevo (renovación posterior) sustituye al anterior; uno más viejo se ignora.

@@ -4,6 +4,9 @@
 Uso: imagen <url de la noticia o de la imagen> <carpeta de la edición> <nombre-corto>
 Imprime la ruta relativa (img/<nombre>.jpg) y el crédito sugerido. Reduce la foto a 1400 px.
 """
+import os as _os, sys as _s
+_V = _os.path.expanduser("~/.local/share/jarvis-periodico/bin/python")   # lo crea el instalador con las librerías que hacen falta
+if _os.path.exists(_V) and not _s.prefix.endswith("jarvis-periodico"): _os.execv(_V, [_V, *_s.argv])
 import sys, re, io, pathlib, urllib.request, urllib.parse, html
 from PIL import Image
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130 Safari/537.36"}

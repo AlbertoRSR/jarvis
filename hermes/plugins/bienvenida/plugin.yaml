@@ -1,0 +1,9 @@
+name: bienvenida
+version: "1.0"
+description: "Primera conversación de Jarvis con la persona que lo instala: mientras esté pendiente, se la recuerda en cada respuesta (la misma por voz y Telegram) y guarda lo que va contando. Se hace una sola vez."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - bienvenida

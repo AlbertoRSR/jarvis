@@ -1,0 +1,9 @@
+name: agentes
+version: "1.0"
+description: "Jarvis crea y lleva agentes propios (carpeta, instrucciones, memoria y conversación) con Claude Code, Codex o Gemini CLI. Programa: ~/.local/share/jarvis-agentes/agentes.py."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - agentes

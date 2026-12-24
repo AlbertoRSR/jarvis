@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+import sys as _sys; _sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes")); import ia_api
 from zoneinfo import ZoneInfo
 
 HOME = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
@@ -238,13 +239,8 @@ def _juzgar_lote(criterio, correos):
                       + json.dumps(lista, ensure_ascii=False, indent=1)}],
         "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": esquema}},
     }
-    req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(cuerpo).encode(),
-                                 method="POST", headers={"content-type": "application/json",
-                                                         "x-api-key": clave("ANTHROPIC_API_KEY"),
-                                                         "anthropic-version": "2023-06-01"})
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            resp = json.loads(r.read())
+        resp = ia_api.llamar(cuerpo, 180)
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"IA: HTTP {e.code} {e.read().decode(errors='replace')[:200]}")
     if resp.get("stop_reason") == "refusal":

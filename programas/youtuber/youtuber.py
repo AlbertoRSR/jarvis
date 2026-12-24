@@ -42,7 +42,7 @@ TRAMO = 300                  # segundos por tramo de Gemini
 PARALELO = 4                 # tramos a la vez
 MAX_TRAMOS_CLAUDE = 9        # ~45 min de vídeo por llamada a Claude; más largo se parte
 MODELO_GEMINI = "gemini-3.8-flash"
-MODELO_CLAUDE = "claude-sonnet-5-5"
+MODELO_CLAUDE = "claude-sonnet-5-6"
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 
 # Precios en $ por millón de tokens (comprobados el 2026-11-08).

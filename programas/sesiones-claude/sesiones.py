@@ -22,7 +22,7 @@ TMUX_SOCKETS = ["default", "jarvisgeneral"]  # sockets de tmux donde buscar tus 
 # Tus chats de Claude Code. Cada uno se reconoce por su carpeta de trabajo (no cambia aunque la sesión se reinicie).
 # «otros» son las formas en que se lo puedes pedir a Jarvis; «para», de qué se encarga (Jarvis lo usa para elegir).
 CHATS = {
-    "programador": {"nombre": "Programador de Jarvis", "cwd": f"{HOME}/mantenimiento-jarvis",
+    "programador": {"nombre": "Programador de Jarvis", "cwd": f"{HOME}/proyectos/agentes/programador",  # lo crea el instalador; en directo: jarvis-programador
                     "otros": ["jarvis-general", "programador", "mantenimiento", "el chat de mantenimiento"],
                     "para": "Mantiene y programa a Jarvis: su configuración, la app de voz, el oído, los complementos."},
     # Ejemplo: un chat por proyecto

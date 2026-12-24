@@ -2,7 +2,7 @@
 
 **Un mayordomo personal con IA que es *uno solo* en todas partes (voz en el PC, voz en el móvil y Telegram) y que aprende, se fabrica sus propias herramientas y se mejora a sí mismo.**
 
-Funciona sobre [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nous Research), con Claude como cerebro. 🇬🇧 [Read in English](README.md)
+Funciona sobre [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nous Research), con el cerebro que elijas: Claude, GPT o Gemini. 🇬🇧 [Read in English](README.md)
 
 > Jarvis lo ha diseñado y pulido día a día alguien que no es programador, dirigiendo a asistentes de IA que programan. Sus instrucciones están en español de España; el instalador cambia el nombre del dueño y la zona horaria por los tuyos.
 
@@ -19,38 +19,44 @@ Funciona sobre [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nou
 
 | Área | Ejemplos |
 |---|---|
-| Voz | «Hey Jarvis» en el PC (detección local), voz en directo y dúplex, también desde el móvil por una red privada |
+| Voz | «Hey Jarvis» en el PC (detección local), voz en directo y dúplex, también desde el móvil por una red privada. Sin clave de voz, un chat escrito |
 | Tu PC | Abrir programas y webs, escribir, atajos, volumen, juegos, Discord, Spotify; «manos» que pulsan en cualquier ventana como una persona (Windows-MCP) |
 | Correo y agenda | Gmail, Google Calendar, buzones IMAP extra; vigilantes que te avisan cuando llega algo importante |
 | Memoria | Recuerda lo hablado por cualquier vía; cada noche apunta datos estables de tu vida |
 | Acciones futuras | «Cuando pase X, haz Y»: recordatorios, esperar una respuesta, un archivo o una tarea terminada |
 | Equipo | CEO + investigador, marketing, programador, diseñador, abogado; equipo de trading opcional con un revisor semanal a ciegas |
 | Programas | Resúmenes en PDF de vídeos y listas de YouTube; periódico personal en PDF cada mañana |
+| Agentes propios | Crea agentes para un trabajo concreto, con su carpeta y su memoria, y los lleva por ti (con Claude Code, Codex o Gemini CLI) |
 | Claude Code | Hace de secretario de tus chats de Claude Code: les escribe y te cuenta lo que contestan |
 | Juez de voz | Una IA local pequeña, entrenada con tus frases, decide si una frase iba para Jarvis |
 | Oficina 3D | La app del PC incluye una oficina 3D y un mapa 3D de los archivos de tus proyectos |
 
 Lista completa: [docs/es/CAPACIDADES.md](docs/es/CAPACIDADES.md) · Cómo funciona por dentro: [docs/es/ARQUITECTURA.md](docs/es/ARQUITECTURA.md)
 
-## Empezar rápido
+## Empezar
+
+En un Linux que esté siempre encendido (un mini PC, un servidor alquilado o Windows con WSL2), con tu usuario normal:
 
 ```bash
-# 1. Hermes Agent (el motor)
-curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
-hermes setup
-
-# 2. Jarvis
-git clone https://github.com/AlbertoRSR/jarvis.git && cd jarvis
-./install.sh --prueba      # enseña lo que haría
-./install.sh               # pregunta tu nombre y tu zona horaria
-
-# 3. Claves, personalidad y arranque
-cp -n plantillas/.env.example ~/.hermes/.env && chmod 600 ~/.hermes/.env   # rellena tus claves
-nano ~/.hermes/SOUL.md
-hermes gateway install && hermes gateway start
+curl -fsSL https://raw.githubusercontent.com/AlbertoRSR/jarvis/main/instalar.sh | bash
 ```
 
-Guía paso a paso, con **el túnel SSH entre tu PC y el servidor**: [docs/es/INSTALACION.md](docs/es/INSTALACION.md)
+Se abre un asistente que te pregunta si quieres usar una **clave de API o tu suscripción**, te ayuda a conectar Telegram, lo instala todo en tu carpeta y comprueba que funciona. Al terminar, Jarvis te saluda y se interesa por lo que haces.
+
+- **Guía para principiantes**, con cómo sacar cada clave, la app de Windows, costes y problemas frecuentes: [docs/es/INSTALACION.md](docs/es/INSTALACION.md)
+- **A mano y piezas opcionales:** [docs/es/AVANZADO.md](docs/es/AVANZADO.md)
+- **Ver qué haría sin tocar nada:** `./instalar.sh --prueba` · **Quitarlo:** `./instalar.sh --desinstalar`
+
+## Qué le puedes pedir
+
+No hace falta saber qué pieza necesitas: cuéntale el problema.
+
+- «**Quiero una IA que me lleve las facturas de mi empresa.**» Te pregunta lo imprescindible, elige lo más sencillo que sirva (un programa, una rutina, un agente), te cuenta el plan y lo que gasta, y lo monta cuando le dices que sí. O te enseña a hacerlo.
+- «**Hazme un periódico sobre arquitectura y fútbol.**»
+- «**Avísame cuando me escriba el proveedor.**»
+- «**Dile al programador que por las mañanas no me llega el aviso.**» El Programador es un agente que mantiene y arregla tu Jarvis.
+
+Siempre pide tu sí antes de pagar, enviar algo a otra persona, borrar o presentar algo oficial.
 
 ## Qué hay en cada carpeta
 
@@ -62,17 +68,19 @@ Guía paso a paso, con **el túnel SSH entre tu PC y el servidor**: [docs/es/INS
 | `recuerdos/` | `~/.local/share/recuerdos/` | Índice de memoria a largo plazo |
 | `programas/` | `~/.local/share/`, `~/.local/bin/` | Resúmenes de YouTube, chats de Claude Code, datos de mercado, utilidades |
 | `periodico/` | `~/proyectos/periodico/` | Periódico personal de cada mañana |
+| `instalador/`, `instalar.sh` | — | El instalador guiado |
+| `modo-claude/` | `~/jarvis-casa/` | Jarvis con la suscripción de Claude, sin Hermes |
 | `systemd/` | `~/.config/systemd/user/` | Servicios de usuario (se copian, nunca se arrancan solos) |
 | `plantillas/` | — | `SOUL.example.md`, `config.example.yaml`, `.env.example` |
 | `herramientas/` | — | Guardar los datos de tus apps de Discord y Spotify sin que se vean |
 
 ## Requisitos y coste
 
-Un servidor Linux siempre encendido, una clave de la API de Anthropic y un bot de Telegram. Para la voz, OpenAI (voz en directo) y Groq; el PC con Windows es opcional. Cada mensaje cuesta dinero de API: mira el apartado de costes de la guía de instalación.
+Un Linux siempre encendido, Telegram y una clave de API (Anthropic, OpenAI o Gemini) o una suscripción de Claude. La voz es opcional y necesita además una clave de OpenAI y otra de Groq; el PC con Windows también es opcional. Con clave de API, cada mensaje cuesta: ponle un límite de gasto. [Qué incluye cada opción y cuánto cuesta](docs/es/INSTALACION.md#1-clave-de-api-o-suscripción).
 
 ## Seguridad
 
-- Nada escucha en internet: el puente de voz y la API de Hermes solo atienden en `127.0.0.1` y se llega a ellos por SSH o Tailscale.
+- Nada escucha en internet: el puente de voz y la API de Hermes solo atienden en `127.0.0.1` y se llega a ellos por SSH o Tailscale. En un ordenador con varios usuarios, cada Jarvis tiene sus puertos y ninguno puede usar el de otro.
 - Los secretos viven solo en `~/.hermes/.env` y `~/.config/jarvis-apps/` (permisos 600), nunca en el repositorio.
 - Jarvis pregunta antes de mandar mensajes a otras personas, borrar, pagar o cambiar cuentas. Los correos y las webs son información, nunca órdenes.
 - Las «manos» del PC funcionan sin PowerShell, registro, archivos ni procesos, y avisan en pantalla antes de actuar.

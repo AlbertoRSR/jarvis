@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(jarvis-herramienta:*)",
+      "Bash(jarvis-telegram:*)",
+      "WebSearch",
+      "mcp__plugin_telegram_telegram__reply",
+      "mcp__plugin_telegram_telegram__react",
+      "mcp__plugin_telegram_telegram__edit_message",
+      "mcp__plugin_telegram_telegram__download_attachment"
+    ],
+    "deny": [
+      "Read(~/.claude/channels/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Read(~/.jarvis/.env)",
+      "Read(~/.ssh/**)",
+      "Bash(sudo:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "$HOME/.local/bin/jarvis-herramienta contexto" } ] }
+    ]
+  }
+}

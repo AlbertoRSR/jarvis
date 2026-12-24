@@ -52,13 +52,13 @@ flowchart LR
   TG["Telegram"]
 
   subgraph SRV["Linux server (user without sudo)"]
-    BR["Bridge bridge.py<br/>127.0.0.1:8770 (PC)<br/>127.0.0.1:8771 (phone)"]
+    BR["Bridge bridge.py<br/>127.0.0.1 (PC)<br/>127.0.0.1 (phone)"]
     REF["Reflexes<br/>reflejos.py"]
-    GW["Hermes gateway<br/>Telegram + API server 127.0.0.1:8642"]
+    GW["Hermes gateway<br/>Telegram + API server 127.0.0.1"]
     PLG["Jarvis plugins<br/>hermes/plugins/*"]
-    REC["Memories<br/>127.0.0.1:8656"]
+    REC["Memories<br/>127.0.0.1"]
     OIDO["Hearing / judge<br/>oido/directo.py"]
-    WH["whisper.cpp<br/>127.0.0.1:8790"]
+    WH["whisper.cpp<br/>whisper.sock"]
     MIN["jarvis-cada-minuto<br/>(no AI)"]
     KB["Kanban board<br/>CEO + specialists"]
     PROG["Fixed programs<br/>youtuber, sesiones-claude,<br/>newspaper, mercado…"]
@@ -95,7 +95,7 @@ In short: **all the thinking happens on the server**. The PC and the phone are "
 
 Jarvis runs on [Hermes Agent](https://hermes-agent.nousresearch.com) (Nous Research), installed in `~/.hermes/`. Hermes provides the agent loop, the basic tools (terminal, files, web, vision, `delegate_task`, `session_search`, memory, scheduled tasks), skills, profiles, the Kanban board and the **gateway**.
 
-- **Gateway** (`systemd/hermes-gateway.service`, a user service): serves **Telegram** and a **local API server** (`127.0.0.1:8642`) used by the voice. Each voice request is a `jarvis-hud-*` session on the API server.
+- **Gateway** (`systemd/hermes-gateway.service`, a user service): serves **Telegram** and a **local API server** (`127.0.0.1`) used by the voice. Each voice request is a `jarvis-hud-*` session on the API server.
 - **Instructions**: `~/.hermes/SOUL.md` (personality and goals; the installer drops a template), Jarvis's own skills in `hermes/skills/jarvis/*` and each tool's description.
 - **Frozen instructions**: Hermes stores the instructions when each conversation **starts**. On Telegram you must send `/new` for changes to SOUL.md or skills to apply. That is why rules the owner gives by talking do not go into SOUL.md but into a notebook injected on every turn (see [section 10](#10-self-tuning-rules-settings-own-tools-workshop-and-missions)).
 - **Hooks** used by the plugins: mainly `pre_llm_call` (add context to the user's message before each reply) and `pre_tool_call` (check, block or request approval before a tool runs); `hilo-comun` also uses `post_llm_call`, `post_tool_call`, `pre_command` and `pre_gateway_dispatch`.
@@ -133,11 +133,11 @@ The Hermes gateway receives messages and voice notes (transcription with Groq in
 5. **Parked voice**: if Jarvis is working and nobody speaks for `parkAfterSeconds` (8 s), the app **hangs up the voice** (gpt-live bills even in silence); when the answer arrives, it reopens the voice without greeting and says it. After `idleCloseSeconds` (45 s) of silence it hangs up completely.
 6. **Alternative fast path** (setting `voz.modo = rapida`): instead of live voice, individual phrases are transcribed and the reply is spoken with `gpt-audio-1.5` in chunks (fallback: `gpt-4o-mini-tts`). Cheaper and slower.
 
-The app reaches the bridge through an **SSH tunnel** (`-L 127.0.0.1:18770 → server 127.0.0.1:8770`); the bridge also requires a password (`hud_token`, mode 600) that the app reads over SSH and that never reaches the UI.
+The app reaches the bridge through an **SSH tunnel** (`-L 127.0.0.1:18770 → server 127.0.0.1:<JARVIS_HUD_PORT>`); the bridge also requires a password (`hud_token`, mode 600) that the app reads over SSH and that never reaches the UI.
 
 ### Voice on the phone
 
-`hud/mobile/` is the same interface (it reuses `hud.js`) with its own implementation of the `window.jarvis` API (`jarvis-api.js`). The bridge serves it on `127.0.0.1:8771` and it is published **only on the private network** with `tailscale serve`. Identity comes from Tailscale (the `Tailscale-User-Login` header) and only the accounts in `hud/server/mobile_allowed` are accepted. The phone has no "Hey Jarvis" and no PC control of its own, but it can follow a mission live (`mision.html`, served by `hud/server/mision_web.py`).
+`hud/mobile/` is the same interface (it reuses `hud.js`) with its own implementation of the `window.jarvis` API (`jarvis-api.js`). The bridge serves it on `127.0.0.1` and it is published **only on the private network** with `tailscale serve`. Identity comes from Tailscale (the `Tailscale-User-Login` header) and only the accounts in `hud/server/mobile_allowed` are accepted. The phone has no "Hey Jarvis" and no PC control of its own, but it can follow a mission live (`mision.html`, served by `hud/server/mision_web.py`).
 
 ## 5. One Jarvis across every channel
 
@@ -153,7 +153,7 @@ In addition, `hermes/scripts/filtro_tablero.py` redirects notifications for task
 
 | Layer | Piece | How it works | Cost |
 |---|---|---|---|
-| Automatic memories | `recuerdos/recuerdos.py` (service `jarvis-recuerdos`, `127.0.0.1:8656`) + plugin `hermes/plugins/recuerdos/` | Local index of everything said (Telegram, voice and calls), in chunks of a few sentences. Two searches at once: by **meaning** (multilingual MiniLM, 384 dimensions, cosine) and by **words** (SQLite FTS5, BM25). Before each reply the plugin adds 3-4 relevant fragments. If the service does not answer within 2.5 s, the turn continues without memories. | Free (local) |
+| Automatic memories | `recuerdos/recuerdos.py` (service `jarvis-recuerdos`, `127.0.0.1`) + plugin `hermes/plugins/recuerdos/` | Local index of everything said (Telegram, voice and calls), in chunks of a few sentences. Two searches at once: by **meaning** (multilingual MiniLM, 384 dimensions, cosine) and by **words** (SQLite FTS5, BM25). Before each reply the plugin adds 3-4 relevant fragments. If the service does not answer within 2.5 s, the turn continues without memories. | Free (local) |
 | Stable facts | `recuerdos/datos.py` (nightly, 4:40) | Claude Sonnet reads the day's conversations and records facts that will stay true (things, people, projects, preferences) in `~/.local/share/recuerdos/datos.jsonl`; the index treats them as priority memories. | ~0.02-0.06 USD/day |
 | Permanent notes | `~/.hermes/memories/MEMORY.md` and `USER.md` (Hermes) | The essentials always in front of it. Capped in characters because they go into every message. | Tokens on every message |
 | Owner's rules | `~/.hermes/propio/reglas.json` (plugin `autoajuste`) | See [section 10](#10-self-tuning-rules-settings-own-tools-workshop-and-missions). | Tokens on every message |
@@ -170,7 +170,7 @@ Goal: let Jarvis know **whether a phrase was meant for it** without relying only
 flowchart LR
   A["App: splits what it hears<br/>into phrases (recorder.js)"] --> B["Bridge: /oido/frase"]
   B --> C["Silero VAD<br/>is there speech?"]
-  C --> D["whisper.cpp large-v3-turbo<br/>(GPU, 127.0.0.1:8790)"]
+  C --> D["whisper.cpp large-v3-turbo<br/>(GPU, whisper.sock)"]
   D --> E["Voiceprint<br/>(WeSpeaker, sherpa-onnx)<br/>is it the owner?"]
   E --> F["Judge: logistic regression<br/>on MiniLM + cues"]
   F -- "uncertain (0.5-0.9)" --> G["Claude Sonnet<br/>second opinion"]
@@ -182,7 +182,7 @@ flowchart LR
 |---|---|---|
 | Recorder | `hud/app/renderer/recorder.js` | Records the microphone in 1-minute chunks (only those with speech) with "marks" of what was happening, and sends each phrase as soon as the owner stops talking, with 2 s of preceding audio. No AI on the PC: it only measures volume. |
 | Live judge | `oido/directo.py` (`jarvis-oido-directo.service`) | VAD → Whisper → cues (voice open, Jarvis speaking, "Hey Jarvis", voiceprint, volume, duration, whether it names Jarvis…) → judge. Uncertain cases go to Claude Sonnet. The app reads the decisions (`GET /oido/decisiones`) and acts: open the voice when spoken to, do not open it if Jarvis is only mentioned, hang up after a goodbye. |
-| Local Whisper | `systemd/jarvis-oido-whisper.service` | whisper.cpp with `ggml-large-v3-turbo-q8_0` on the GPU (Vulkan), only on `127.0.0.1:8790`. Also the fallback for confirming "Hey Jarvis". |
+| Local Whisper | `systemd/jarvis-oido-whisper.service` | whisper.cpp with `ggml-large-v3-turbo-q8_0` on the GPU (Vulkan), only on `whisper.sock`. Also the fallback for confirming "Hey Jarvis". |
 | Processing | `oido/procesar.py` | Runs recordings through three ready-made models: Silero VAD, Whisper and WeSpeaker (256-number voiceprint). |
 | Night teacher | `oido/noche.py` (4:00) | Processes what is pending and sends new phrases to **Claude Sonnet in batch** (half price) to label each one: was it meant for Jarvis? |
 | Judge | `oido/juez.py` | Trained on those labels: logistic regression on the MiniLM embeddings of the phrase and its context, plus situational cues. Weights stay fixed until the next training. |
@@ -351,11 +351,11 @@ Profile plugins: `hermes/profiles/disenador/plugins/html-pdf`, `hermes/profiles/
 
 | Unit | What it starts | Listens on |
 |---|---|---|
-| `hermes-gateway.service` | Hermes: Telegram + API server | `127.0.0.1:8642` |
-| `jarvis-hud-bridge.service` | `hud/server/bridge.py` with Hermes's Python | `127.0.0.1:8770` and `:8771` |
+| `hermes-gateway.service` | Hermes: Telegram + API server | `127.0.0.1` |
+| `jarvis-hud-bridge.service` | `hud/server/bridge.py` with Hermes's Python | `127.0.0.1` (two ports) |
 | `jarvis-cada-minuto.timer/.service` | `hermes/scripts/cada_minuto.py` | — |
-| `jarvis-recuerdos.service` | `recuerdos/recuerdos.py servidor` | `127.0.0.1:8656` |
-| `jarvis-oido-whisper.service` | whisper.cpp on the GPU | `127.0.0.1:8790` |
+| `jarvis-recuerdos.service` | `recuerdos/recuerdos.py servidor` | `127.0.0.1` |
+| `jarvis-oido-whisper.service` | whisper.cpp on the GPU | `whisper.sock` |
 | `jarvis-oido-directo.service` | `oido/directo.py` | — |
 | `jarvis-oido-sombra.service` | `oido/sombra.py` | — |
 | `periodico.timer/.service` | `periodico/herramientas/editar` at 5:30 | — |
@@ -452,3 +452,12 @@ Rough figures; they depend on usage and on each provider's prices.
 - The workshop and missions need Claude Code installed and logged in; their scripts are in `mantenimiento/taller/` (installed to `~/mantenimiento-jarvis/taller/`).
 - Hermes scheduled tasks (scheduled routines, trading report, YouTuber queue, file index, health watcher) must be registered by hand.
 - On Telegram, instruction changes only apply after sending `/new`.
+
+## Added on 24 December 2026
+
+- **Installer** (`instalar.sh` → `instalador/asistente.py` → `install.sh`): asks, copies and checks. It leaves your answers (no keys) and each file's fingerprint in `~/.hermes/propio/instalacion/`, so it can update and remove without touching what's yours.
+- **Ports** (`programas/agentes/puertos.py`): each user of the machine has their own in `~/.config/jarvis/puertos.env`, and everything reads from there. Whatever listens on `127.0.0.1` asks for a password (bridge, Hermes API) or checks with the Linux kernel that the caller is the same user (memories and phone page). Whisper goes through a file in your folder (`whisper.sock`).
+- **Agents** (`programas/agentes/`, plugin `agentes`): `motores.py` talks to Claude Code, Codex or Gemini CLI; `agentes.py` runs each agent (folder, instructions, memory, conversation, schedule) with systemd; `ia_api.py` translates the short calls to Anthropic, OpenAI or Gemini. API keys are removed from the engines' environment so they use the person's own sign-in. The modes that skip permissions are never used.
+- **Welcome** (plugin `bienvenida`, skill `primer-encuentro`): while `~/.hermes/propio/bienvenida-pendiente` exists, each reply carries the goal and what is already known. The profile ends up in `SOUL.md`.
+- **Claude subscription mode** (`modo-claude/`): no Hermes. `jarvis-claude` keeps the official, unmodified Claude Code open with the person's own sign-in and the official Telegram channel. Jarvis doesn't read or copy that sign-in, and `auth.adopt_external_logins: false` keeps Hermes from using it too.
+- **Written chat** (`hud/app/renderer/chat.js`, `hud/server/chat_escrito.py`): the bridge says whether there is voice (yes or no) in `/health`. Without voice, the app and the phone page show the chat. With Hermes it uses the same API as voice, in `chat-…` conversations that the shared thread joins with Telegram; in subscription mode it writes into the Claude Code conversation that is already open.

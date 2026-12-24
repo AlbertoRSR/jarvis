@@ -26,16 +26,27 @@ Formato de periodico.md (lo escribe el redactor):
 Además del PDF escribe noticias.json (para la hemeroteca y para Jarvis) y titulares.txt
 (para el mensaje de Telegram). Falla (código 1) si encuentra problemas, salvo con --borrador.
 """
+import os as _os, sys as _s
+_V = _os.path.expanduser("~/.local/share/jarvis-periodico/bin/python")   # lo crea el instalador con las librerías que hacen falta
+if _os.path.exists(_V) and not _s.prefix.endswith("jarvis-periodico"): _os.execv(_V, [_V, *_s.argv])
 import html, json, re, subprocess, sys, datetime, pathlib
 import markdown
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
-CHROME = pathlib.Path.home() / ".cache/ms-playwright/chromium-1248/chrome-linux64/chrome"
+def _chrome():
+    import glob, shutil
+    h = str(pathlib.Path.home())
+    for p in (h + "/.hermes/tools/chromium-*/chrome-linux*/chrome", h + "/.cache/ms-playwright/chromium-*/chrome-linux*/chrome"):
+        if glob.glob(p): return sorted(glob.glob(p))[-1]
+    return next((x for x in map(shutil.which, ("google-chrome", "chromium", "chromium-browser")) if x), "chromium")
+CHROME = _chrome()
 MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 DIAS = "lunes martes miércoles jueves viernes sábado domingo".split()
 ESTADOS = {"anunciado": "Anunciado, sin verificar", "verificado": "Verificado", "revisado": "Revisado por expertos",
            "rumor": "Rumor", "oficial": "Fuente oficial", "preprint": "Preprint, sin revisión"}
 OTRAS = "otras noticias"
+_T = RAIZ / "TITULO.txt"
+TITULO = html.escape(_T.read_text().strip()) if _T.exists() and _T.read_text().strip() else "El Diario de Tony"
 
 
 def secciones_obligatorias():
@@ -220,15 +231,15 @@ def main():
     idx = "".join(f"<li><span>{html.escape(s)}</span><b>{c}</b></li>" for s, c in indice)
     marca_b = '<div class="borrador">BORRADOR</div>' if (borrador and fallos) else ""
     css = (RAIZ / "herramientas/periodico.css").read_text()
-    doc = f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>El Diario de Tony · {fecha}</title>
+    doc = f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>{TITULO} · {fecha}</title>
 <style>{css}</style></head><body>{marca_b}
 <header class="cabecera"><div class="linea-sup"><span>Edición personal · Nº {numero_ed}</span><span>Elaborado por Jarvis</span><span>{total} noticias</span></div>
-<h1>El Diario de Tony</h1>
+<h1>{TITULO}</h1>
 <div class="linea-inf"><span>{fecha_larga}</span><span>Madrid</span><span>Ciencia · IA · Espacio · Mundo</span></div></header>
 <nav class="indice"><h4>En esta edición</h4><ul>{idx}</ul>
 <p class="leyenda">Etiquetas: <span class="tag est-anunciado">Anunciado, sin verificar</span> <span class="tag est-preprint">Preprint, sin revisión</span> <span class="tag est-verificado">Verificado</span> <span class="tag est-revisado">Revisado por expertos</span> <span class="tag est-oficial">Fuente oficial</span> <span class="tag sigue">Sigue</span> = historia ya contada que avanza. ¿Te interesa algo? Dile a Jarvis «me interesa la Nº …».</p></nav>
 {''.join(cuerpo_html)}
-<footer class="pie">El Diario de Tony · {fecha_larga} · Cada noticia lleva sus fuentes; las imágenes, su crédito.</footer>
+<footer class="pie">{TITULO} · {fecha_larga} · Cada noticia lleva sus fuentes; las imágenes, su crédito.</footer>
 </body></html>"""
     (ed / "periodico.html").write_text(doc)
 
@@ -257,7 +268,7 @@ def main():
 
     json.dump({"fecha": fecha, "edicion": numero_ed, "noticias": noticias}, open(ed / "noticias.json", "w"),
               ensure_ascii=False, indent=1)
-    tl = [f"El Diario de Tony · Nº {numero_ed} · {fecha_larga} · {total} noticias", ""]
+    tl = [f"{TITULO} · Nº {numero_ed} · {fecha_larga} · {total} noticias", ""]
     for s, _ in indice:
         if norm(s).startswith(OTRAS):
             continue

@@ -47,6 +47,8 @@
     saveTranscript: (conversation, turnos) => post('/voz-transcripcion', { conversation: String(conversation || ''), turnos: Array.isArray(turnos) ? turnos.slice(0, 2000) : [] }),
     approve: (runId, choice, requestId) => post('/approve', { run_id: String(runId || ''), request_id: String(requestId || ''), choice: choice === 'once' ? 'once' : 'deny' }),
     status: () => json('/status'),
+    chatHistorial: n => json('/chat/historial?n=' + (Number(n) || 60)),
+    cancelar: conversation => post('/cancelar', { conversation: String(conversation || '') }),
     greeting: () => json('/greeting'),
     verify: (b64, meta) => post('/verify', { pcm16_b64: b64, rate: 16000, meta: meta || {} }),
     askStream: async (text, context, conversation, tag) => {

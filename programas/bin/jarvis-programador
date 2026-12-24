@@ -1,0 +1,5 @@
+#!/bin/bash
+# Hablar directamente con el Programador, el agente que mantiene a Jarvis.
+P="$HOME/.local/share/jarvis-agentes/agentes.py"
+[ -d "$HOME/proyectos/agentes/programador" ] || python3 "$P" programador >/dev/null || exit 1
+exec python3 "$P" abrir programador

@@ -50,13 +50,13 @@ flowchart LR
   TG["Telegram"]
 
   subgraph SRV["Servidor Linux (usuario sin sudo)"]
-    BR["Puente bridge.py<br/>127.0.0.1:8770 (PC)<br/>127.0.0.1:8771 (móvil)"]
+    BR["Puente bridge.py<br/>127.0.0.1 (PC)<br/>127.0.0.1 (móvil)"]
     REF["Reflejos<br/>reflejos.py"]
-    GW["Hermes gateway<br/>Telegram + API server 127.0.0.1:8642"]
+    GW["Hermes gateway<br/>Telegram + API server 127.0.0.1"]
     PLG["Complementos de Jarvis<br/>hermes/plugins/*"]
-    REC["Recuerdos<br/>127.0.0.1:8656"]
+    REC["Recuerdos<br/>127.0.0.1"]
     OIDO["Oído / juez<br/>oido/directo.py"]
-    WH["whisper.cpp<br/>127.0.0.1:8790"]
+    WH["whisper.cpp<br/>whisper.sock"]
     MIN["jarvis-cada-minuto<br/>(sin IA)"]
     KB["Tablero Kanban<br/>CEO + especialistas"]
     PROG["Programas fijos<br/>youtuber, sesiones-claude,<br/>periódico, mercado…"]
@@ -93,7 +93,7 @@ En resumen: **todo el pensamiento ocurre en el servidor**. El PC y el móvil son
 
 Jarvis funciona sobre [Hermes Agent](https://hermes-agent.nousresearch.com) (Nous Research), instalado en `~/.hermes/`. Hermes aporta el bucle del agente, las herramientas básicas (terminal, archivos, web, visión, `delegate_task`, `session_search`, memoria, tareas programadas), las skills, los perfiles, el tablero Kanban y el **gateway**.
 
-- **Gateway** (`systemd/hermes-gateway.service`, servicio de usuario): atiende **Telegram** y un **API server local** (`127.0.0.1:8642`) que usa la voz. Cada encargo de voz es una sesión `jarvis-hud-*` del API server.
+- **Gateway** (`systemd/hermes-gateway.service`, servicio de usuario): atiende **Telegram** y un **API server local** (`127.0.0.1`) que usa la voz. Cada encargo de voz es una sesión `jarvis-hud-*` del API server.
 - **Instrucciones**: `~/.hermes/SOUL.md` (la personalidad y los objetivos; el instalador pone una plantilla), skills propias en `hermes/skills/jarvis/*` y las descripciones de cada herramienta.
 - **Instrucciones congeladas**: Hermes guarda las instrucciones al **empezar** cada conversación. En Telegram hace falta mandar `/new` para que coja cambios en SOUL.md o en las skills. Por eso las reglas que el dueño da hablando no van al SOUL, sino a un cuaderno que se inyecta en cada turno (ver [punto 10](#10-autoajuste-reglas-ajustes-herramientas-propias-taller-y-misiones)).
 - **Ganchos** que usan los complementos: sobre todo `pre_llm_call` (añadir contexto al mensaje del usuario antes de cada respuesta) y `pre_tool_call` (comprobar, frenar o pedir aprobación antes de ejecutar una herramienta); `hilo-comun` usa además `post_llm_call`, `post_tool_call`, `pre_command` y `pre_gateway_dispatch`.
@@ -131,11 +131,11 @@ El gateway de Hermes recibe los mensajes y las notas de voz (transcripción con 
 5. **Voz aparcada**: si Jarvis está trabajando y nadie habla durante `parkAfterSeconds` (8 s), la app **cuelga la voz** (gpt-live cobra también en silencio); cuando llega la respuesta, la vuelve a abrir sin saludar y la dice. Tras `idleCloseSeconds` (45 s) de silencio cuelga del todo.
 6. **Vía rápida alternativa** (ajuste `voz.modo = rapida`): en vez de la voz en directo, frases sueltas transcritas y respuesta hablada con `gpt-audio-1.5` por trozos (reserva: `gpt-4o-mini-tts`). Más barata y más lenta.
 
-La app llega al puente por un **túnel SSH** (`-L 127.0.0.1:18770 → servidor 127.0.0.1:8770`); el puente exige además una contraseña (`hud_token`, permisos 600) que la app lee por SSH y que nunca llega a la parte visual.
+La app llega al puente por un **túnel SSH** (`-L 127.0.0.1:18770 → servidor 127.0.0.1:<JARVIS_HUD_PORT>`); el puente exige además una contraseña (`hud_token`, permisos 600) que la app lee por SSH y que nunca llega a la parte visual.
 
 ### Voz en el móvil
 
-`hud/mobile/` es la misma interfaz (reutiliza `hud.js`) con una implementación propia de la API `window.jarvis` (`jarvis-api.js`). El puente la sirve en `127.0.0.1:8771` y se publica **solo en la red privada** con `tailscale serve`. La identidad la da Tailscale (cabecera `Tailscale-User-Login`) y solo se aceptan las cuentas de `hud/server/mobile_allowed`. El móvil no tiene «Hey Jarvis» ni control del PC propio, pero puede seguir una misión en directo (`mision.html`, servido por `hud/server/mision_web.py`).
+`hud/mobile/` es la misma interfaz (reutiliza `hud.js`) con una implementación propia de la API `window.jarvis` (`jarvis-api.js`). El puente la sirve en `127.0.0.1` y se publica **solo en la red privada** con `tailscale serve`. La identidad la da Tailscale (cabecera `Tailscale-User-Login`) y solo se aceptan las cuentas de `hud/server/mobile_allowed`. El móvil no tiene «Hey Jarvis» ni control del PC propio, pero puede seguir una misión en directo (`mision.html`, servido por `hud/server/mision_web.py`).
 
 ## 5. Un solo Jarvis en todas las vías
 
@@ -151,7 +151,7 @@ Además, `hermes/scripts/filtro_tablero.py` desvía a Telegram los avisos de tar
 
 | Capa | Pieza | Cómo funciona | Coste |
 |---|---|---|---|
-| Recuerdos automáticos | `recuerdos/recuerdos.py` (servicio `jarvis-recuerdos`, `127.0.0.1:8656`) + complemento `hermes/plugins/recuerdos/` | Índice local de todo lo hablado (Telegram, voz y llamadas), en trozos de pocas frases. Dos buscadores a la vez: por **significado** (MiniLM multilingüe, 384 dimensiones, coseno) y por **palabras** (SQLite FTS5, BM25). Antes de cada respuesta el complemento añade 3-4 fragmentos que vienen al caso. Si el servicio no contesta en 2,5 s, el turno sigue sin recuerdos. | Gratis (local) |
+| Recuerdos automáticos | `recuerdos/recuerdos.py` (servicio `jarvis-recuerdos`, `127.0.0.1`) + complemento `hermes/plugins/recuerdos/` | Índice local de todo lo hablado (Telegram, voz y llamadas), en trozos de pocas frases. Dos buscadores a la vez: por **significado** (MiniLM multilingüe, 384 dimensiones, coseno) y por **palabras** (SQLite FTS5, BM25). Antes de cada respuesta el complemento añade 3-4 fragmentos que vienen al caso. Si el servicio no contesta en 2,5 s, el turno sigue sin recuerdos. | Gratis (local) |
 | Datos estables | `recuerdos/datos.py` (cada noche, 4:40) | Claude Sonnet lee las conversaciones del día y apunta los datos que seguirán valiendo (cosas, gente, proyectos, preferencias) en `~/.local/share/recuerdos/datos.jsonl`; el índice los trata como recuerdos prioritarios. | ~0,02-0,06 $/día |
 | Notas fijas | `~/.hermes/memories/MEMORY.md` y `USER.md` (Hermes) | Lo esencial que siempre tiene delante. Con tope de caracteres porque van en cada mensaje. | Tokens en cada mensaje |
 | Reglas del dueño | `~/.hermes/propio/reglas.json` (complemento `autoajuste`) | Ver [punto 10](#10-autoajuste-reglas-ajustes-herramientas-propias-taller-y-misiones). | Tokens en cada mensaje |
@@ -168,7 +168,7 @@ Objetivo: que Jarvis sepa **si una frase iba para él** sin depender solo de «H
 flowchart LR
   A["App: parte en frases<br/>lo que suena (recorder.js)"] --> B["Puente: /oido/frase"]
   B --> C["Silero VAD<br/>¿hay voz?"]
-  C --> D["whisper.cpp large-v3-turbo<br/>(gráfica, 127.0.0.1:8790)"]
+  C --> D["whisper.cpp large-v3-turbo<br/>(gráfica, whisper.sock)"]
   D --> E["Huella de voz<br/>(WeSpeaker, sherpa-onnx)<br/>¿es el dueño?"]
   E --> F["Juez: regresión logística<br/>sobre MiniLM + pistas"]
   F -- "dudoso (0,5-0,9)" --> G["Claude Sonnet<br/>segunda opinión"]
@@ -180,7 +180,7 @@ flowchart LR
 |---|---|---|
 | Grabadora | `hud/app/renderer/recorder.js` | Graba el micrófono a trozos de 1 minuto (solo los que tienen voz) con «marcas» de lo que pasaba, y manda cada frase en cuanto el dueño calla, con 2 s de audio previo. En el PC no hay IA: solo mide volumen. |
 | Juez en directo | `oido/directo.py` (`jarvis-oido-directo.service`) | VAD → Whisper → pistas (voz abierta, Jarvis hablando, «Hey Jarvis», huella, volumen, duración, si nombra a Jarvis…) → juez. Las dudas van a Claude Sonnet. La app lee las decisiones (`GET /oido/decisiones`) y actúa: abrir la voz cuando le hablan, no abrirla si solo le nombran, colgar tras la despedida. |
-| Whisper local | `systemd/jarvis-oido-whisper.service` | whisper.cpp con `ggml-large-v3-turbo-q8_0` en la gráfica (Vulkan), solo en `127.0.0.1:8790`. También sirve de reserva para confirmar «Hey Jarvis». |
+| Whisper local | `systemd/jarvis-oido-whisper.service` | whisper.cpp con `ggml-large-v3-turbo-q8_0` en la gráfica (Vulkan), solo en `whisper.sock`. También sirve de reserva para confirmar «Hey Jarvis». |
 | Procesado | `oido/procesar.py` | Pasa grabaciones por las tres IAs ya hechas: Silero VAD, Whisper y WeSpeaker (huella de 256 números). |
 | Maestro nocturno | `oido/noche.py` (4:00) | Procesa lo pendiente y manda las frases nuevas a **Claude Sonnet por lotes** (mitad de precio) para que etiquete cada una: ¿iba para Jarvis? |
 | Juez | `oido/juez.py` | Se entrena con esas etiquetas: regresión logística sobre los embeddings MiniLM de la frase y de su contexto, más las pistas de la situación. Queda con pesos fijos hasta el siguiente entrenamiento. |
@@ -349,11 +349,11 @@ Complementos de perfil: `hermes/profiles/disenador/plugins/html-pdf`, `hermes/pr
 
 | Unidad | Qué arranca | Escucha |
 |---|---|---|
-| `hermes-gateway.service` | Hermes: Telegram + API server | `127.0.0.1:8642` |
-| `jarvis-hud-bridge.service` | `hud/server/bridge.py` con el Python de Hermes | `127.0.0.1:8770` y `:8771` |
+| `hermes-gateway.service` | Hermes: Telegram + API server | `127.0.0.1` |
+| `jarvis-hud-bridge.service` | `hud/server/bridge.py` con el Python de Hermes | `127.0.0.1` (dos puertos) |
 | `jarvis-cada-minuto.timer/.service` | `hermes/scripts/cada_minuto.py` | — |
-| `jarvis-recuerdos.service` | `recuerdos/recuerdos.py servidor` | `127.0.0.1:8656` |
-| `jarvis-oido-whisper.service` | whisper.cpp en la gráfica | `127.0.0.1:8790` |
+| `jarvis-recuerdos.service` | `recuerdos/recuerdos.py servidor` | `127.0.0.1` |
+| `jarvis-oido-whisper.service` | whisper.cpp en la gráfica | `whisper.sock` |
 | `jarvis-oido-directo.service` | `oido/directo.py` | — |
 | `jarvis-oido-sombra.service` | `oido/sombra.py` | — |
 | `periodico.timer/.service` | `periodico/herramientas/editar` a las 5:30 | — |
@@ -450,3 +450,12 @@ Orientativos; dependen del uso y de los precios de cada proveedor.
 - El taller y las misiones necesitan Claude Code instalado y con sesión iniciada; sus scripts están en `mantenimiento/taller/` (se instalan en `~/mantenimiento-jarvis/taller/`).
 - Las tareas programadas de Hermes (rutinas por horario, informe de trading, cola de YouTuber, índice de archivos, vigilante de salud) hay que registrarlas a mano.
 - En Telegram, los cambios de instrucciones no se notan hasta mandar `/new`.
+
+## Añadido el 24/12/2026
+
+- **Instalador** (`instalar.sh` → `instalador/asistente.py` → `install.sh`): pregunta, copia y comprueba. Deja en `~/.hermes/propio/instalacion/` lo que contestaste (sin claves) y la huella de cada archivo, para actualizar y quitar sin tocar lo tuyo.
+- **Puertos** (`programas/agentes/puertos.py`): cada usuario de la máquina tiene los suyos en `~/.config/jarvis/puertos.env`, y todo lee de ahí. Quien escucha en `127.0.0.1` pide contraseña (puente, API de Hermes) o comprueba en el núcleo de Linux que quien llama es el mismo usuario (recuerdos y web del móvil). Whisper va por un archivo de tu carpeta (`whisper.sock`).
+- **Agentes** (`programas/agentes/`, complemento `agentes`): `motores.py` habla con Claude Code, Codex o Gemini CLI; `agentes.py` lleva cada agente (carpeta, instrucciones, memoria, conversación, horario) con systemd; `ia_api.py` traduce las llamadas cortas a Anthropic, OpenAI o Gemini. A los motores se les quitan las claves de API del entorno para que usen la sesión de la persona. Nunca se usan los modos que se saltan los permisos.
+- **Bienvenida** (complemento `bienvenida`, skill `primer-encuentro`): mientras `~/.hermes/propio/bienvenida-pendiente` exista, cada respuesta lleva delante el objetivo y lo que ya se sabe. El perfil acaba en `SOUL.md`.
+- **Modo suscripción de Claude** (`modo-claude/`): sin Hermes. `jarvis-claude` mantiene abierto el Claude Code oficial, sin modificar, con la sesión de la persona y el canal oficial de Telegram. Jarvis no lee ni copia esa sesión, y en Hermes se pone `auth.adopt_external_logins: false` para que tampoco la use.
+- **Chat escrito** (`hud/app/renderer/chat.js`, `hud/server/chat_escrito.py`): el puente dice si hay voz (sí o no) en `/health`. Sin voz, la app y la web del móvil enseñan el chat. Con Hermes va por la misma API que la voz, en conversaciones `chat-…` que el hilo común une con Telegram; en el modo suscripción escribe en la conversación de Claude Code que ya está abierta.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Taller de Jarvis: ejecuta UN encargo de programación con Claude Code sin pantalla y avisa al terminar.
+# Taller de Jarvis: ejecuta UN encargo de programación con el motor elegido (Claude Code, Codex o Gemini) sin pantalla y avisa al terminar.
 # Uso: lanzar.sh <id>   (el encargo está en encargos/<id>.txt). Lo lanza la herramienta `programar` con systemd-run.
 ID="$1"; D="$HOME/mantenimiento-jarvis/taller"; E="$D/encargos/$ID"
 cd "$D" || exit 1
@@ -13,8 +13,8 @@ while ! USO=$("$LIM" puedo taller); do
   sleep 600
 done
 ( while sleep 180; do V=$("$LIM" puedo taller-vigia) || { echo "CORTADO POR LÍMITE: $V" >> "$E.error"; pkill -TERM -P $$ -x timeout; break; }; done ) & VIG=$!
-timeout 3600 "$HOME/.local/bin/claude" -p "$(cat "$E.txt")" --permission-mode auto --model claude-opus-5-5 \
-  --add-dir "$HOME/.hermes" "$HOME/jarvis-hud" "$HOME/mantenimiento-jarvis" > "$E.resultado" 2> "$E.error"
+timeout 3600 "$HOME/.local/bin/ia-agente" --carpeta "$D" --permiso programas --red --plazo-min 60 \
+  --add-dir "$HOME/.hermes" --add-dir "$HOME/jarvis-hud" --add-dir "$HOME/mantenimiento-jarvis" < "$E.txt" > "$E.resultado" 2> "$E.error"
 COD=$?; kill "$VIG" 2>/dev/null
 date '+%Y-%m-%d %H:%M:%S' > "$E.fin"; echo "$COD" > "$E.codigo"
 if [ "$COD" -ne 0 ] || [ ! -s "$E.resultado" ]; then

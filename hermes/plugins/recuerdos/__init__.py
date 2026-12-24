@@ -13,7 +13,8 @@ log = logging.getLogger("recuerdos")
 HOME = Path(os.environ.get("HERMES_HOME") or Path(__file__).resolve().parents[2])
 DB = HOME / "state.db"
 TRAZA = HOME / "cache" / "recuerdos.log"
-SERVICIO = "http://127.0.0.1:8656/buscar"
+import sys as _sys; _sys.path.insert(0, str(__import__("pathlib").Path.home() / ".local/share/jarvis-agentes")); import puertos
+SERVICIO = f"http://127.0.0.1:{puertos.puerto('JARVIS_RECUERDOS_PORT')}/buscar"
 FUENTES = ("telegram", "api_server")       # vías de Tony (tablero, cron y terminal no)
 K, MINIMO = 4, 0.50
 NOTA = re.compile(r"^\[Note: this message is a delegation.*?\]\n", re.S)

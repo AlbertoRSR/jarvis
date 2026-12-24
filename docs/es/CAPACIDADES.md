@@ -34,6 +34,7 @@ Jarvis es **uno solo**, hables por donde hables. Lo que le cuentas por voz lo sa
 |---|---|
 | **Voz en el PC** | Con la app Jarvis HUD abierta, dices «Hey Jarvis» y hablas con normalidad. Puedes interrumpirle. Si dejas de hablar un rato, cuelga solo para no gastar. |
 | **Voz en el móvil** | Una página web que se instala como app en el móvil. Solo funciona dentro de tu red privada (Tailscale). |
+| **Chat de la app** | Si no hay clave de voz, la app del PC y la web del móvil enseñan un chat escrito. |
 | **Telegram** | Le escribes o le mandas notas de voz a su bot. Te contesta por escrito (y puede contestar con voz). |
 
 Algunas cosas útiles:
@@ -205,6 +206,14 @@ Cada encargo al equipo cuesta bastante más que hablar con Jarvis, así que solo
 - **Mapa de documentos.** La app enseña los archivos de tus proyectos como burbujas en 3D. Jarvis puede buscar un documento y llevarte volando hasta él, o abrir la ventana de chats.
   - «Enséñame en el mapa el informe de ventas», «Abre el mapa de documentos», «Ábreme la ventana de chats»
 
+### Agentes propios y el Programador
+
+Jarvis puede **crear una IA para un trabajo concreto**, con su carpeta, sus instrucciones, su memoria y, si quieres, su horario. Se lo pides contándole el problema y él elige: muchas veces basta con un programa o una rutina. Trabajan con Claude Code, Codex o Gemini CLI.
+
+- «Quiero una IA que me lleve las facturas»
+- «Dile al de facturas que faltan las de noviembre», «¿Qué agentes tengo?», «Para al de los guiones»
+- «Dile al programador que por las mañanas no me llega el aviso»: el **Programador** es el agente que mantiene tu Jarvis. Diagnostica, te explica el cambio y lo hace con tu sí.
+
 ## 11. Resúmenes de vídeos de YouTube
 
 Hace un PDF con una guía de lectura, un resumen explicado y un resumen detallado de un vídeo o de una lista entera, y te lo manda por Telegram. Gemini «ve» los vídeos y Claude redacta.
@@ -218,7 +227,7 @@ Ejemplos: «Resúmeme este vídeo», «¿Cuánto costaría resumir esta lista?»
 
 Cada madrugada un programa con Claude prepara un **periódico personal en PDF** con las secciones que tú elijas (en el ejemplo: portada, tu día, inteligencia artificial, ciencia, espacio, tecnología, mercados, España, mundo…), con fotos, fuentes y el estado de cada noticia (anunciado, preprint, verificado, oficial…). No repite noticias ya contadas salvo que hayan avanzado. Jarvis te lo manda por la mañana.
 
-Las secciones y tus gustos se definen en `periodico/SECCIONES.md` y en las instrucciones del redactor (`periodico/CLAUDE.md`). Usa Claude Code con una suscripción de Claude (no la API).
+Se cambia hablando: «hazme uno sobre arquitectura y fútbol», «quita los mercados», «llámalo La Gaceta de Marta». Lo prepara tu motor de agentes (Claude Code es el más probado) y gasta bastante de esa suscripción.
 
 ## 13. Mercados y trading
 
@@ -244,6 +253,7 @@ Sin que preguntes, te llegan por Telegram:
 
 La app Jarvis HUD (Windows) es una ventana flotante con un núcleo animado que reacciona a la voz. Tiene:
 
+- **chat escrito** cuando no hay clave de voz: el mismo Jarvis, con lo que habéis hablado por Telegram;
 - modo pequeño, normal y **grande** (ocupa toda la pantalla, transparente, y el ratón pasa a través);
 - pestañas que se abren dentro de su ventana o aparte: **mapa de documentos**, **chats de Claude Code**, **oficina 3D** (el equipo de especialistas trabajando en sus mesas según el tablero real) y **«Qué sé hacer»**;
 - cifras del PC (procesador, memoria, gráfica);
@@ -256,7 +266,7 @@ La oficina 3D incluye además piezas de otro proyecto del autor (una mosca 3D co
 
 | Capacidad | Depende de |
 |---|---|
-| Jarvis en general, becario, equipo | API de Anthropic (Claude); reserva opcional en xAI (Grok) |
+| Jarvis en general, becario, equipo | API de Anthropic, OpenAI o Gemini, o una suscripción ([qué cambia](INSTALACION.md#1-clave-de-api-o-suscripción)); reserva opcional en xAI (Grok) |
 | Telegram | Un bot de Telegram |
 | Voz en el PC y el móvil | API de OpenAI (voz en tiempo real); Groq para confirmar «Hey Jarvis» |
 | Voz del móvil | Tailscale (red privada) |
@@ -271,7 +281,7 @@ La oficina 3D incluye además piezas de otro proyecto del autor (una mosca 3D co
 | Buscar archivos del PC | Everything (voidtools) |
 | Rendimiento en juegos | MSI Afterburner y RivaTuner |
 | Resúmenes de YouTube | Gemini (Google) y Claude |
-| Periódico, taller y misiones | Claude Code con suscripción de Claude |
+| Agentes, Programador, periódico, taller y misiones | Claude Code, Codex o Gemini CLI con tu cuenta |
 | Datos de mercado | Alpaca, EODHD, Binance, FRED, Finnhub (claves gratuitas) |
 | Oído en directo (juez de voz) | Una gráfica para whisper.cpp (recomendado) |
 

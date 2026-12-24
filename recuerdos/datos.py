@@ -12,6 +12,7 @@ Coste: ~0,02-0,06 $ por día de conversación (Sonnet 5.5, esfuerzo bajo).
 import json, os, re, sqlite3, sys, time
 from datetime import date, datetime, timedelta
 from pathlib import Path
+import sys as _sys; _sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes")); import ia_api
 
 H = Path.home()
 DB = H / ".hermes/state.db"
@@ -20,7 +21,7 @@ BASE = H / ".local/share/recuerdos"
 DATOS = BASE / "datos.jsonl"
 HECHOS = BASE / "datos-dias.json"   # días ya procesados (y hasta qué hora)
 LOG = BASE / "datos.log"
-MODELO = "claude-sonnet-5-5"
+MODELO = "claude-sonnet-5-6"
 NOTA = re.compile(r"^\[Note: this message is a delegation.*?\]\n(\[Recent spoken conversation.*?\]\n)?\n?", re.S)
 
 SISTEMA = """Eres el archivero de Jarvis, el asistente personal de Tony. Lees sus conversaciones de un día con Jarvis (por voz
@@ -53,14 +54,6 @@ def log(*a):
     with open(LOG, "a") as f:
         print(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), *a, file=f, flush=True)
     print(*a, flush=True)
-
-
-def clave():
-    with open(H / ".hermes/.env") as f:
-        for linea in f:
-            if linea.startswith("ANTHROPIC_API_KEY="):
-                return linea.split("=", 1)[1].strip().strip('"').strip("'")
-    raise SystemExit("no hay ANTHROPIC_API_KEY")
 
 
 def leer_datos():
@@ -139,8 +132,7 @@ def procesar_dia(cliente, dia, desde_ts=0):
 
 
 def main(a):
-    import anthropic
-    cliente = anthropic.Anthropic(api_key=clave())
+    cliente = ia_api.Cliente()
     hechos = json.loads(HECHOS.read_text()) if HECHOS.exists() else {}
     if a[:1] == ["todo"]:
         con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)

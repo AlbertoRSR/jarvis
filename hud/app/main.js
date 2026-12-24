@@ -872,7 +872,7 @@ function verArtefacto(url, titulo) {
 ipcMain.on('artefacto:ver', (_e, url, titulo) => verArtefacto(url, titulo))
 ipcMain.handle('mapa:listo', () => { const p = mapaPendiente; mapaPendiente = []; return p })
 ipcMain.handle('chats:listo', () => { const c = chatPedido; chatPedido = null; return c })
-ipcMain.on('abrir-enlace', (_e, url) => { if (/^https:\/\/[^\s]+$/.test(String(url))) shell.openExternal(String(url)) })
+ipcMain.on('abrir-enlace', (_e, url) => { if (/^https?:\/\/[^\s]+$/.test(String(url))) shell.openExternal(String(url)) })
 ipcMain.on('mapa:toggle', () => toggleMapa())
 ipcMain.on('mapa:close', () => { if (mapaWin && !mapaWin.isDestroyed()) mapaWin.close() })
 ipcMain.on('chats:toggle', () => toggleChats())
@@ -1094,6 +1094,7 @@ ipcMain.handle('hud:ask', async (_e, text, context, conversation) => bridge('POS
 let greetingCache = null
 ipcMain.handle('hud:greeting', async () => (greetingCache = greetingCache || await bridge('GET', '/greeting', null, 40000)))
 ipcMain.handle('hud:status', async () => bridge('GET', '/status', null, 90000))
+ipcMain.handle('hud:chat-historial', async (_e, n) => bridge('GET', `/chat/historial?n=${Math.min(200, Number(n) || 60)}`, null, 15000))  // chat escrito (sin voz)
 // Encargo con actividad en directo: cada línea NDJSON del puente se reenvía a la interfaz.
 // tag = {gen, d}: llamada y delegación que hicieron el encargo; va en cada aviso para no mezclar llamadas.
 // 1.5.1: encargos en marcha por conversación, para poder pararlos («para», «adiós», «deja de usar mi ordenador»)

@@ -49,11 +49,13 @@ No termines esta ronda hasta cumplir el objetivo o quedarte sin ideas que probar
   # 20/12 (Tony: «que tenga cuidado con el límite de 5 h»; una misión de madrugada ayudó a dejar sin límite al periódico):
   # antes de gastar suscripción se pregunta al medidor, y un vigía lo vuelve a mirar cada 3 min y corta la ronda si se pasa.
   rm -f .corte-limite; USO=$("$LIM" puedo mision); PUEDE=$?
+  # Estas rondas usan las manos de Windows de Claude Code; con otro motor, las hace el Jarvis normal (la IA que tengas en Hermes)
+  if [ "$("$HOME/.local/bin/ia-agente" --cual 2>/dev/null)" != claude ] || [ ! -x "$HOME/.local/bin/claude" ]; then PUEDE=1; USO="las misiones con Claude Code no están disponibles"; touch .avisado-limite; fi
   if [ "$PUEDE" -eq 0 ]; then
     ( while sleep 180; do
         V=$("$LIM" puedo mision-vigia) || { echo "--- CORTE POR LÍMITE: $V. Sigue el Jarvis normal." >> registro.log; touch .corte-limite; pkill -TERM -P $$ -x timeout; break; }
       done ) & VIG=$!
-    timeout $(( QUEDAN * 60 + 60 )) "$HOME/.local/bin/claude" -p "$PROMPT" --model claude-opus-5-5 $ESF --permission-mode auto \
+    timeout $(( QUEDAN * 60 + 60 )) "$HOME/.local/bin/claude" -p "$PROMPT" --model opus $ESF --permission-mode auto \
       --mcp-config "$M/.mcp.json" --allowedTools "mcp__windows" "Bash($JH:*)" --add-dir "$HOME/.hermes/propio" "$HOME/.cache/jarvis-docs" >> registro.log 2>&1
     COD=$?; kill "$VIG" 2>/dev/null
   else

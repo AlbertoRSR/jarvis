@@ -29,13 +29,14 @@ from pathlib import Path
 HERMES_HOME = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
 sys.path.insert(0, str(HERMES_HOME / "hermes-agent"))
 os.environ.setdefault("HERMES_HOME", str(HERMES_HOME))
-import hermes_bootstrap  # noqa: E402,F401  (carga las dependencias de Hermes)
-from tools import voice_live  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent)); import chat_escrito  # noqa: E402
+import hermes_compat; voice_live = hermes_compat.elige(chat_escrito.SIN_VOZ)  # noqa: E402  (sin Hermes o sin voz: chat escrito)
 
-HOST, PORT = "127.0.0.1", int(os.environ.get("JARVIS_HUD_PORT", "8770"))
+import sys as _sys; _sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes")); import puertos
+HOST, PORT = "127.0.0.1", puertos.puerto("JARVIS_HUD_PORT")
 HERE = Path(__file__).resolve().parent
 TOKEN_FILE = HERE / "hud_token"
-API_SERVER = "http://127.0.0.1:8642"
+API_SERVER = f"http://127.0.0.1:{puertos.puerto('API_SERVER_PORT')}"
 ASK_TIMEOUT = 330  # segundos sin datos: un encargo puede esperar hasta 300 s una aprobación
 
 log = logging.getLogger("jarvis-hud")
@@ -201,7 +202,7 @@ def _sin_tildes(t: str) -> str:
 
 
 def _whisper_local(pcm: bytes, rate: int) -> str:
-    """Transcribe con el Whisper del servidor (servicio jarvis-oido-whisper, 127.0.0.1:8790). Rellena a 2 s: con menos se atasca."""
+    """Transcribe con el Whisper del servidor (servicio jarvis-oido-whisper, un archivo local). Rellena a 2 s: con menos se atasca."""
     import io, uuid, wave
     falta = int(rate * 2.0) * 2 - len(pcm)
     if falta > 0:
@@ -214,9 +215,7 @@ def _whisper_local(pcm: bytes, rate: int) -> str:
     body = b"".join(f'--{bd}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in campos.items())
     body += (f'--{bd}\r\nContent-Disposition: form-data; name="file"; filename="f.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()
              + buf.getvalue() + f"\r\n--{bd}--\r\n".encode())
-    r = urllib.request.Request("http://127.0.0.1:8790/inference", data=body, headers={"Content-Type": f"multipart/form-data; boundary={bd}"})
-    with urllib.request.urlopen(r, timeout=8) as resp:
-        return str(json.load(resp).get("text") or "").strip()
+    return str(puertos.whisper(body, f"multipart/form-data; boundary={bd}", 8).get("text") or "").strip()
 
 
 def verify_wake(pcm16_b64: str, rate: int, meta: dict | None = None) -> dict:
@@ -253,7 +252,10 @@ def verify_wake(pcm16_b64: str, rate: int, meta: dict | None = None) -> dict:
 # ------------------------------------------------------------------ mapa de documentos y chats de Claude Code (app 0.9.9)
 sys.path.insert(0, str(HERE))  # el puente arranca con «python3 -I» (sin su carpeta en la ruta de módulos)
 import documentos  # noqa: E402
-import reflejos  # noqa: E402  (19/12: la parte rápida de Jarvis)
+try:
+    import reflejos  # noqa: E402  (la parte rápida de la voz)
+except (ImportError, OSError):   # modo suscripción: sin voz no hace falta
+    reflejos = chat_escrito.SIN_REFLEJOS
 import mision_web  # noqa: E402  (19/12: la misión en directo para el móvil)
 SESIONES_PY = str(Path.home() / ".local/share/sesiones-claude/sesiones.py")
 
@@ -830,6 +832,7 @@ _EN_CURSO_LOCK = _thd.Lock()
 
 
 def cancelar_encargos(conversation: str) -> dict:
+    if chat_escrito.MODO_CLAUDE: return chat_escrito.cancelar_claude()
     import socket as _socket
     sid = _hud_session_id(conversation)
     with _EN_CURSO_LOCK:
@@ -869,8 +872,10 @@ def ask_jarvis_stream(text: str, context: str, conversation: str, emit) -> str:
     pendientes (evento ``approval.request``) y deja responderlas con POST /v1/runs/{id}/approval
     (ver approve_jarvis). Así Tony puede aprobar por voz en lugar de que el encargo se quede
     bloqueado esperando a nadie. La conversación sigue con la cabecera X-Hermes-Session-Id."""
+    if chat_escrito.MODO_CLAUDE: return chat_escrito.preguntar_claude(text, emit)
+    escrito = chat_escrito.es_chat(conversation)
     key = _env_value("API_SERVER_KEY")
-    prompt = f"{voice_live.voice_live_turn_note(context)}\n\n{text}"
+    prompt = chat_escrito.NOTA + text if escrito else f"{voice_live.voice_live_turn_note(context)}\n\n{text}"
     body = json.dumps({"model": "hermes-agent", "stream": True,
                        "messages": [{"role": "user", "content": prompt}]}).encode()
     req = urllib.request.Request(f"{API_SERVER}/v1/chat/completions", data=body, method="POST", headers={
@@ -973,6 +978,7 @@ def _leer_encargo2(resp, emit, sid, inicio, apuntar) -> str:
                 think += delta["reasoning_content"]
             if delta.get("content"):
                 answer += delta["content"]
+                if "-chat-" in sid: emit({"t": "delta", "text": delta["content"]})   # el chat la va enseñando
             if ev.get("error"):
                 error = str((ev.get("error") or {}).get("message") or ev["error"])
     if not answer.strip() and error:
@@ -1273,6 +1279,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(raw)
             return
+        if self.path.startswith("/chat/historial"):   # lo último hablado, para el chat escrito
+            from urllib.parse import urlsplit, parse_qs
+            n = (parse_qs(urlsplit(self.path).query).get("n") or ["60"])[0]
+            return self._send(200, chat_escrito.historial(HERMES_HOME, int(n) if n.isdigit() else 60))
         if self.path == "/config":
             return self._send(200, hud_config())
         if self.path.startswith("/frase?"):  # 1.4: frase corta hablada (solo el PC)
@@ -1382,16 +1392,17 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.flush()
                 t = time.time()
                 conv = str(body.get("conversation") or "default")
-                mark_voice_activity("encargo a Jarvis", conv)
+                escrito = chat_escrito.es_chat(conv)   # lo escrito no cuenta como «está hablando por voz»
+                if not escrito: mark_voice_activity("encargo a Jarvis", conv)
                 try:
                     # 19/12: primero los REFLEJOS (órdenes directas y datos al instante, 1-2 s); si no es para ellos,
                     # devuelven None y sigue al Jarvis completo como siempre. Ver server/reflejos.py.
                     answer = None
-                    if reflejos.activo():
+                    if not escrito and reflejos.activo():
                         answer = reflejos.intentar(str(body["text"]), str(body.get("context") or ""), conv, emit)
                         if answer is not None:
                             log.info("reflejos: resuelto en %.1fs", time.time() - t)
-                    if answer is None:
+                    if answer is None and not escrito:
                         # 19/12: antes de despertar a la mente, ¿lo ha dicho Tony? Si la voz no es suya (un vídeo, otra
                         # persona), no se hace nada y Jarvis calla. Sin dato de voz (frase corta, oído parado) sigue normal.
                         pq = reflejos.quien_dijo(str(body["text"]), t + 2.6)
@@ -1402,7 +1413,7 @@ class Handler(BaseHTTPRequestHandler):
                     if answer is None:
                         answer = ask_jarvis_stream(str(body["text"]), str(body.get("context") or ""),
                                                    str(body.get("conversation") or "default"), emit)
-                    mark_voice_activity("respuesta de Jarvis", conv)
+                    if not escrito: mark_voice_activity("respuesta de Jarvis", conv)
                     emit({"t": "done", "answer": answer, "epoca": epoca_comun()})
                     log.info("encargo (directo) respondido en %.1fs", time.time() - t)
                 except Exception as exc:  # noqa: BLE001
@@ -1434,7 +1445,7 @@ class Handler(BaseHTTPRequestHandler):
 # Escucha en 127.0.0.1:8771 y solo se publica dentro de la red privada con `tailscale serve`.
 # Identidad: Tailscale añade la cabecera Tailscale-User-Login; solo se aceptan las cuentas de
 # ~/jarvis-hud/server/mobile_allowed (una por línea). Sin ese archivo, no responde a nadie.
-MOBILE_PORT = int(os.environ.get("JARVIS_HUD_MOBILE_PORT", "8771"))
+MOBILE_PORT = puertos.puerto("JARVIS_HUD_MOBILE_PORT")
 ROOT = HERE.parent
 MOBILE_DIRS = [ROOT / "mobile", ROOT / "app" / "renderer"]
 MOBILE_FILES = {"/vosk.js": ROOT / "app/node_modules/vosk-browser/dist/vosk.js",
@@ -1452,6 +1463,10 @@ class MobileHandler(Handler):
     server_version = "JarvisMobile/0.1"
 
     def _authorized(self) -> bool:
+        # La cabecera de Tailscale la podría escribir cualquier usuario de esta máquina: solo vale si la conexión la abre
+        # Tailscale (root) o este mismo usuario.
+        if not puertos.mismo_usuario(self.client_address, (0,)):
+            log.warning("móvil: conexión de otro usuario del ordenador, rechazada"); return False
         login = self.headers.get("Tailscale-User-Login", "").strip().lower()
         try:
             allowed = {l.strip().lower() for l in ALLOWED_FILE.read_text().splitlines() if l.strip()}

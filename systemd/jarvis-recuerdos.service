@@ -1,5 +1,5 @@
 [Unit]
-Description=Recuerdos de Jarvis: índice local de todo lo hablado (127.0.0.1:8656)
+Description=Recuerdos de Jarvis: índice local de todo lo hablado
 After=default.target
 
 [Service]

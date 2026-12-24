@@ -43,6 +43,9 @@ puedo() {
   [ "$PS" -ge "$ts" ] && { echo "el límite semanal de Claude va por el $PS % (mi tope es el $ts %, lo demás es del periódico; se renueva el $(date -d @"$RS" '+%d/%m a las %H:%M'))"; return 1; }
   echo "sí: 5 h al $P5 %, semanal al $PS %$([ $fresco -ne 0 ] && echo ' (dato sin refrescar)')"; return 0; }
 
+# Con otro motor (Codex o Gemini) no hay medidor aquí: no se bloquea nada y vigila cada persona su cuenta.
+MOTOR=$(jq -r '.agentes // "claude"' "$HOME/.hermes/propio/ia.json" 2>/dev/null); MOTOR=${MOTOR:-claude}
+if [ "$MOTOR" != claude ]; then echo "sí: el motor es $MOTOR y no tengo medidor de su límite"; exit 0; fi
 case "$1" in
   medir) medir 0; cat "$L";;
   puedo) puedo; R=$?; echo "$(date '+%F %T') ${2:-?}: $([ $R -eq 0 ] && echo SI || echo NO) · 5h $P5 % · semana $PS %" >> "$D/registro.log"; exit $R;;

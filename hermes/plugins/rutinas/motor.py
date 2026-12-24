@@ -35,7 +35,8 @@ REGISTRO = BASE / "registro.log"
 APP = H / ".cache" / "jarvis-docs"
 COMANDOS, LATIDO, RESULTADOS = APP / "comandos-app.jsonl", APP / "app-latido", APP / "resultados"
 HERMES = str(H / ".local/bin/hermes")
-API_SERVER = "http://127.0.0.1:8642"
+import sys as _sys; _sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes")); import puertos
+API_SERVER = f"http://127.0.0.1:{puertos.puerto('API_SERVER_PORT')}"
 
 ACCIONES_PC = {"abrir_app", "abrir_web", "abrir_carpeta", "escribir", "atajo", "volumen", "musica", "enfocar", "maximizar", "restaurar", "minimizar", "colocar", "navegar", "volumen_app", "clip", "simulaciones", "apagar", "estado_pc", "buscar_archivo",
                "ir_a_pestana", "cerrar_pestana", "cerrar_app", "bloquear"}

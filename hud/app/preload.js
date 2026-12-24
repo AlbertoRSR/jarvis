@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('jarvis', {
   ask: (text, context, conversation) => ipcRenderer.invoke('hud:ask', text, context, conversation),
   greeting: () => ipcRenderer.invoke('hud:greeting'),
   status: () => ipcRenderer.invoke('hud:status'),
+  chatHistorial: n => ipcRenderer.invoke('hud:chat-historial', n),  // chat escrito (sin voz)
   askStream: (text, context, conversation, tag) => ipcRenderer.invoke('hud:ask-stream', text, context, conversation, tag),
   notifyApproval: (text, command) => ipcRenderer.invoke('hud:notify-approval', text, command),
   saveTranscript: (conversation, turnos) => ipcRenderer.invoke('hud:transcript', conversation, turnos),

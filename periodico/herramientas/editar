@@ -1,5 +1,5 @@
 #!/bin/bash
-# Lanza al redactor del periódico (Claude Opus, suscripción). Lo llama el timer periodico.timer a las 05:30.
+# Lanza al redactor del periódico (con el motor de agentes elegido). Lo llama el timer periodico.timer a las 05:30.
 # Uso: editar [--forzar]   (--forzar ignora los límites de uso)
 export PATH="$HOME/.local/bin:$HOME/.local/opt/node/bin:/usr/local/bin:/usr/bin:/bin"
 RAIZ="$HOME/proyectos/periodico"; cd "$RAIZ" || exit 1
@@ -27,10 +27,12 @@ if [ "$1" != "--forzar" ]; then
     echo "$(date +%T) límites altos (5 h $P5 %, semana $PS %): reintento en 10 min" >> "$LOG"; sleep 600
   done
 fi
-PROMPT="Prepara la edición de hoy ($F) de El Diario de Tony siguiendo CLAUDE.md al pie de la letra, de principio a fin, sin preguntar nada (nadie te va a contestar: estás solo). Hora de inicio: $(date '+%H:%M')."
-timeout 3h claude -p "$PROMPT" --model opus --effort high --permission-mode auto \
-  --add-dir "$HOME/.hermes/cron/output" \
-  --output-format text >> "$LOG" 2>&1
+# El redactor: Claude Code, Codex o Gemini CLI, el que esté elegido en ~/.hermes/propio/ia.json
+redactor() {
+  printf '%s' "$1" | timeout 3h "$HOME/.local/bin/ia-agente" --carpeta "$RAIZ" --permiso programas --red --esfuerzo high --plazo-min 180 \
+    --add-dir "$HOME/.hermes/cron/output" --orden herramientas/ --orden python3 --orden date --orden ln --orden mkdir --orden "git add" --orden "git commit" >> "$LOG" 2>&1; }
+PROMPT="Prepara la edición de hoy ($F) de «$(cat TITULO.txt 2>/dev/null || echo "El Diario de Tony")» siguiendo CLAUDE.md al pie de la letra, de principio a fin, sin preguntar nada (nadie te va a contestar: estás solo). Hora de inicio: $(date '+%H:%M')."
+redactor "$PROMPT"
 RC=$?
 echo "fin rc=$RC $(date '+%T')" >> "$LOG"
 # 20/12: ese día el límite de 5 h se agotó a mitad (05:48) y no hubo periódico. Si pasa, se espera a la renovación y se
@@ -40,9 +42,7 @@ if [ ! -s "$ED/periodico.pdf" ] && tail -n 5 "$LOG" | grep -q -i "hit your .*lim
   R5=$(jq -r '.h5_reinicia//0|floor' "$HOME/.hermes/propio/limite/limites.json"); ESPERA=$(( R5 - $(date +%s) + 90 ))
   if [ "$ESPERA" -gt 0 ] && [ "$ESPERA" -lt 10800 ] && [ "$(date -d @"$R5" +%H%M)" -le 0800 ]; then
     echo "límite agotado a mitad: espero a la renovación ($(date -d @"$R5" +%H:%M)) y reintento" >> "$LOG"; sleep "$ESPERA"
-    timeout 3h claude -p "$PROMPT (Reintento: una primera pasada se cortó a mitad por el límite de uso; aprovecha lo que ya haya en $ED.)" --model opus --effort high --permission-mode auto \
-      --add-dir "$HOME/.hermes/cron/output" \
-      --output-format text >> "$LOG" 2>&1
+    redactor "$PROMPT (Reintento: una primera pasada se cortó a mitad por el límite de uso; aprovecha lo que ya haya en $ED.)"
     RC=$?; echo "fin del reintento rc=$RC $(date '+%T')" >> "$LOG"
   else
     echo "límite agotado a mitad y la renovación ($(date -d @"$R5" +%H:%M)) llega tarde: sin reintento" >> "$LOG"

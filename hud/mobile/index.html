@@ -128,6 +128,7 @@ body.arranca #log { animation-delay: .22s; } body.arranca .nucleo { animation: a
 #unlock p { color: var(--muted); font-size: 12px; max-width: 30ch; margin: 14px auto 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
+<link rel="stylesheet" href="/chat.css">
 </head>
 <body class="expanded">
   <div id="unlock"><div><button id="unlockBtn">ACTIVAR JARVIS</button><p>Un toque para permitir el sonido y el micrófono.</p></div></div>
@@ -151,7 +152,7 @@ body.arranca #log { animation-delay: .22s; } body.arranca .nucleo { animation: a
         <button class="btn on" id="btnEar" aria-pressed="false">Oído: sí</button>
         <button class="btn" id="btnShrink"></button>
       </div>
-      <div class="tele"><span>Sesión de voz: <b id="tSession">cerrada</b></span><span>Toca el núcleo para hablar</span></div>
+      <div class="tele"><span>Sesión de voz: <b id="tSession">cerrada</b></span><span class="solo-voz">Toca el núcleo para hablar</span></div>
 
       <details class="panel" open><summary>Agenda <span class="age" id="ageAgenda"></span></summary><ul id="pAgenda"><li class="empty">Cargando…</li></ul></details>
       <details class="panel"><summary>Correo importante <span class="age" id="ageMail"></span></summary><ul id="pMail"><li class="empty">Cargando…</li></ul></details>
@@ -171,6 +172,7 @@ body.arranca #log { animation-delay: .22s; } body.arranca .nucleo { animation: a
   <script src="/sounds.js"></script>
   <script src="/live.js"></script>
   <script src="/wake.js"></script>
+  <script src="/chat.js"></script>
   <script src="/hud.js"></script>
   <script src="/mobile.js"></script>
 </body>

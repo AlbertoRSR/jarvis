@@ -18,7 +18,7 @@ CONTEXTO = ("Tony (España, 20 años, habla informal) habla por voz con Jarvis, 
             "ni si solo confirma («vale», «sí», «perfecto», «genial»).")
 
 def pedir(instruccion, esquema):
-    r = cliente.messages.create(model="claude-sonnet-5-5", max_tokens=16000, system=CONTEXTO,
+    r = cliente.messages.create(model="claude-sonnet-5-6", max_tokens=16000, system=CONTEXTO,
                                 output_config={"effort": "low", "format": {"type": "json_schema", "schema": esquema}},
                                 messages=[{"role": "user", "content": instruccion}])
     u = r.usage

@@ -1,354 +1,187 @@
 # Installing Jarvis
 
-A step-by-step guide, from zero to talking to Jarvis on Telegram and by voice. You don't need to know how to program, but you do need to be comfortable with a terminal and copying commands.
+A guide for anyone, even if you don't program. One command opens an assistant that asks you questions and sets everything up. Allow half an hour to an hour, mostly waiting for downloads and creating accounts.
 
-## Contents
-
-1. [What you will set up](#1-what-you-will-set-up)
-2. [What you need](#2-what-you-need)
-3. [Step 1: Hermes Agent (the engine)](#3-step-1-hermes-agent-the-engine)
-4. [Step 2: install Jarvis](#4-step-2-install-jarvis)
-5. [Step 3: keys and settings](#5-step-3-keys-and-settings)
-6. [Step 4: start Jarvis on Telegram](#6-step-4-start-jarvis-on-telegram)
-7. [Step 5: voice on the PC (HUD app)](#7-step-5-voice-on-the-pc-hud-app)
-8. [The tunnel: how the PC and the server connect](#8-the-tunnel-how-the-pc-and-the-server-connect)
-9. [Step 6: voice on your phone](#9-step-6-voice-on-your-phone)
-10. [Optional pieces and how to enable each one](#10-optional-pieces-and-how-to-enable-each-one)
-11. [Check that everything works](#11-check-that-everything-works)
+1. [API key or subscription](#1-api-key-or-subscription)
+2. [Where to install it](#2-where-to-install-it)
+3. [What you need](#3-what-you-need)
+4. [Install it](#4-install-it)
+5. [How to get each key](#5-how-to-get-each-key)
+6. [Your first conversation](#6-your-first-conversation)
+7. [The Programmer](#7-the-programmer)
+8. [The Windows app](#8-the-windows-app)
+9. [On your phone](#9-on-your-phone)
+10. [Agent engines](#10-agent-engines)
+11. [What it costs](#11-what-it-costs)
 12. [Common problems](#12-common-problems)
-13. [How much it costs](#13-how-much-it-costs)
+13. [Update, check and remove](#13-update-check-and-remove)
 
----
+> Jarvis was built in Spanish. He speaks the language you use, but part of the app, the logs and the file names are in Spanish.
 
-## 1. What you will set up
+## 1. API key or subscription
 
-```
- Your PC (Windows)                       Your server (Linux, always on)
-┌──────────────────────┐  SSH tunnel   ┌──────────────────────────────────────────┐
-│ Jarvis HUD app       │◄────────────►│ Voice bridge   (127.0.0.1:8770)          │
-│  · "Hey Jarvis"      │               │ Hermes Agent = Jarvis (gateway + API)     │
-│  · live voice        │               │ Plugins, skills, team, programs           │
-│  · hands on the PC   │               │ Ear / voice judge, memories, newspaper    │
-└──────────────────────┘               └──────────────────────────────────────────┘
- Your phone ── Tailscale (private network) ──► phone web app (127.0.0.1:8771)
- Telegram ─────────────────────────────► Jarvis bot (Hermes gateway)
-```
+The assistant starts by asking what you want to use. With an **API key** you pay for what you use. With your **subscription** you use the plan you already pay for each month, within its limits.
 
-- **Server:** any Linux machine that is always on (a mini PC at home, a VPS…). This is where Jarvis lives.
-- **Windows PC (optional):** the voice app with "Hey Jarvis", the 3D office and PC control.
-- **Phone (optional):** voice from the browser, over a private network (Tailscale).
-- **Telegram:** the main text channel. With this alone you already have a complete Jarvis.
-
-You can install it in parts: Telegram first (steps 1-4) and voice whenever you like.
-
-## 2. What you need
-
-| What | What for | Required |
-|---|---|---|
-| Linux server (Ubuntu 24.04+ recommended), 4 GB of RAM minimum, 8+ if you use the ear | Where Jarvis lives | Yes |
-| `python3`, `git`, `openssh-server` on the server | Jarvis's programs and the tunnel | Yes |
-| Anthropic account with credit (API) | The brain | Yes |
-| Telegram bot (via @BotFather) and your numeric id (via @userinfobot) | Talking to Jarvis | Yes |
-| OpenAI account (API) | Live voice (gpt-live) | For voice |
-| Groq account (free to start) | Transcribing voice notes and confirming "Hey Jarvis" | For voice |
-| xAI account | Telegram voice, X search and fallback model | Recommended |
-| Windows 10/11 PC | Voice app and PC control | Optional |
-| Tailscale on server, PC and phone | Private network; no need to expose the server to the internet | Highly recommended |
-| Gemini (Google AI Studio) | YouTube summaries | Optional |
-| Graphics card on the server | Local ear (fast Whisper) | Optional |
-
-Jarvis runs under a normal user on the server, **without `sudo`**. The only thing that needs an administrator is installing system packages the first time.
-
-## 3. Step 1: Hermes Agent (the engine)
-
-Jarvis runs on top of [Hermes Agent](https://github.com/NousResearch/hermes-agent), by Nous Research (it is not included in this repository: it belongs to its authors). On the server, with your user:
-
-```bash
-curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
-hermes setup          # choose Anthropic as the provider and connect Telegram when asked
-hermes doctor         # checks that everything is fine
-```
-
-## 4. Step 2: install Jarvis
-
-```bash
-git clone https://github.com/<tu-usuario>/jarvis.git
-cd jarvis
-./install.sh --prueba    # shows what it would do, without touching anything
-./install.sh             # installs
-```
-
-`--dry-run` works too, as an alias of `--prueba`.
-
-The installer asks for **your name** (Jarvis will call you by it; in the code the example owner is called "Tony") and your **time zone**. Then it:
-
-- copies each piece to its place (`~/.hermes`, `~/jarvis-hud`, `~/.local/share`, `~/.local/bin`, `~/proyectos/periodico`);
-- if a file already existed and changes, it first saves a `.bak-AAAAMMDD-HHMM` copy;
-- **never overwrites** your `SOUL.md`, `config.yaml` or `.env`;
-- enables the Jarvis plugins in Hermes;
-- copies the systemd services **without starting them**;
-- creates the password for the PC "hands" (`~/.config/jarvis-apps/windows-mcp.json`).
-
-### The team of specialists
-
-The profiles are created with Hermes and then the installer gives them their instructions:
-
-```bash
-for p in ceo investigador marketing programador disenador abogado; do hermes profile create "$p"; done
-# trading team (optional):
-for p in periodista economista revisor mauricio; do hermes profile create "$p"; done
-./install.sh             # again, to copy their SOUL.md and plugins
-```
-
-## 5. Step 3: keys and settings
-
-1. **Keys.** Copy the template and fill in what you are going to use:
-   ```bash
-   cp -n plantillas/.env.example ~/.hermes/.env    # if you already have a .env, copy only the missing lines
-   chmod 600 ~/.hermes/.env
-   nano ~/.hermes/.env
-   ```
-   `API_SERVER_HOST` must be `127.0.0.1`: that way the Jarvis API is only reachable from inside the server (and through the tunnel).
-2. **Settings.** `plantillas/config.example.yaml` contains the settings Jarvis uses, with explanations. Don't copy it over yours: apply the keys with `hermes config set <clave> <valor>` or edit them by hand (after making a backup).
-3. **Personality.** Edit `~/.hermes/SOUL.md`. Fill in the "who you are" paragraph: the more specific it is, the better Jarvis understands you.
-
-## 6. Step 4: start Jarvis on Telegram
-
-```bash
-hermes gateway install            # creates the Hermes user service
-hermes gateway start
-systemctl --user enable --now jarvis-cada-minuto.timer   # pending tasks, email watchers, reminders
-loginctl enable-linger "$USER"    # (with sudo) so it stays alive without an open session
-```
-
-Message your bot on Telegram. If you change `SOUL.md`, the skills or the memory, send **`/new`**: Hermes stores the instructions at the start of each conversation and doesn't reread them until the next one.
-
-## 7. Step 5: voice on the PC (HUD app)
-
-### 7.1 On the server: the bridge
-
-```bash
-systemctl --user enable --now jarvis-hud-bridge.service
-curl -s http://127.0.0.1:8770/health      # should reply with JSON
-```
-
-The first time, the bridge creates its password in `~/jarvis-hud/server/hud_token` (only your user can read it). The app fetches it on its own over SSH: you don't need to copy it.
-
-### 7.2 Build the app
-
-The app is Electron. It can be built on the server or on the PC (Node.js 20+ required):
-
-```bash
-cd ~/jarvis-hud/app
-npm install
-# "Hey Jarvis" voice model (Vosk, Spanish, ~40 MB), packaged as .tar.gz:
-curl -LO https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip
-python3 -c "import zipfile,tarfile;z=zipfile.ZipFile('vosk-model-small-es-0.42.zip');z.extractall('/tmp/vosk');t=tarfile.open('assets/vosk-model-small-es-0.42.tar.gz','w:gz');t.add('/tmp/vosk/vosk-model-small-es-0.42',arcname='vosk-model-small-es-0.42');t.close()"
-npm run pack:win                          # creates dist/Jarvis HUD-win32-x64/
-```
-
-Copy the `dist/Jarvis HUD-win32-x64` folder to your PC (for example with `scp`, see section 8) and open `Jarvis HUD.exe`.
-
-> The 3D office includes a 3D fly that uses large data files from another project (`assets/conectoma.bin.gz`, `atlas.json.gz`, `regiones.json.gz`), which are not in the repository. Without them the office works, but without the fly.
-
-### 7.3 Configure the app
-
-The first time you open it, it creates its settings file at `%APPDATA%\Jarvis HUD\config.json`. Close the app and change:
-
-```json
-{
-  "host": "mi-servidor",        // server name or IP (with Tailscale, its name on the private network)
-  "user": "usuario",            // your user on the server
-  "port": 22,
-  "identityFile": ""            // empty = your default key (C:\Users\<you>\.ssh\id_ed25519)
-}
-```
-
-For the app to connect you need the tunnel, explained next.
-
-## 8. The tunnel: how the PC and the server connect
-
-### 8.1 What it is and why
-
-The voice bridge and the Jarvis API **only listen inside the server** (`127.0.0.1`). No port is open to the internet. For the PC app to reach them, it opens an **SSH** connection (encrypted, with your key) and passes the traffic through it. That is called a *tunnel*.
-
-The app opens **two tunnels** on its own every time it starts, and reopens them if they drop:
-
-| Tunnel | Direction | Equivalent command | What for |
+| | API key (Anthropic, OpenAI or Gemini) | Claude subscription | ChatGPT subscription |
 |---|---|---|---|
-| Main | PC → server | `ssh -N -L 127.0.0.1:18770:127.0.0.1:8770 usuario@mi-servidor` | The app talks to the bridge: voice, tasks, panels, notifications |
-| Hands | server → PC (reverse) | `ssh -N -R 127.0.0.1:8775:127.0.0.1:8775 usuario@mi-servidor` | Jarvis uses Windows-MCP on your PC (reading and clicking buttons in any window) |
+| Talk on Telegram | Yes | Yes | Yes |
+| First conversation, memory, reminders | Yes | Yes | Yes |
+| Create agents, the Programmer | Yes, with an agent subscription or account (section 10) | Yes, included | Yes, with Codex |
+| PDF newspaper | Same | Yes | Same, with Codex |
+| Windows app: written chat and opening programs | Yes | Yes | Yes |
+| Email and calendar | Gmail, Calendar and IMAP | Through your Claude account's connectors | Gmail, Calendar and IMAP |
+| Voice ("Hey Jarvis") | Yes, with a separate OpenAI key | No, written chat | Yes, with a separate OpenAI key |
+| Routines, email watchers, specialist team, automatic memory | Yes | No | Yes; email watchers need an API key |
+| What you pay | What you use | Your plan, nothing per message | Your plan, nothing per message |
 
-Also, when connecting, the app reads the bridge password with `ssh usuario@mi-servidor cat ~/jarvis-hud/server/hud_token`. That password only travels inside SSH and is never stored on the PC.
+- **Claude subscription:** Jarvis runs on Claude Code, Anthropic's official program, and its official Telegram channel (which Anthropic offers as a preview). You sign in with your own account. It's for your personal use: to serve other people, Anthropic requires an API key ([terms](https://code.claude.com/docs/en/legal-and-compliance)).
+- **ChatGPT subscription:** it uses the Codex sign-in built into Hermes. OpenAI documents it for its own programs and doesn't say whether others may use it ([documentation](https://developers.openai.com/codex/auth)).
+- **Gemini subscription:** not offered, because Google doesn't allow using it from other programs ([terms](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md)). An API key works.
 
-The only thing you have to prepare is that **the PC can log into the server over SSH with a key, without a password**.
+You can switch at any time: run the installer again.
 
-### 8.2 Step by step
+## 2. Where to install it
 
-**1. (Recommended) Private network with Tailscale.** Install Tailscale on the server and the PC and sign in with the same account:
-- server: `curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`
-- PC: `winget install Tailscale.Tailscale` and sign in with your account.
+Jarvis lives on a **Linux computer that is always on**. Pick one:
 
-The server will have a name on your private network (for example `mi-servidor`) and you don't need to open router ports. If you don't use Tailscale, port 22 on the server must be reachable from the PC.
+- **A mini PC at home.** Best if you'll use it a lot. Install [Ubuntu Server](https://ubuntu.com/download/server) or regular Ubuntu, 24.04 or newer.
+- **A rented server (VPS).** Any company will do: ask for Ubuntu 24.04, 4 GB of memory or more and 20 GB of disk. You'll get an address and a password; connect from your PC with `ssh user@address`. If they only give you the `root` user, create a normal one: `adduser jarvis && usermod -aG sudo jarvis && su - jarvis`.
+- **Your Windows PC, with WSL2.** Good for trying it out: Jarvis is only awake while the PC is on. Open PowerShell as administrator, type `wsl --install`, restart and open "Ubuntu" from the Start menu ([Microsoft's help](https://learn.microsoft.com/windows/wsl/install)).
 
-**2. SSH on the server.** Check that it is installed and running:
-```bash
-sudo apt install openssh-server      # if it isn't
-systemctl status ssh
-```
-The tunnels need `AllowTcpForwarding yes`, which is the OpenSSH default. If you changed it in `/etc/ssh/sshd_config`, set it back.
+Memory: 4 GB is enough. Speech recognition on your own computer, which is optional and set up separately, needs 8 or more. Several Jarvis can live on the same machine, one per user: the installer finds free ports for each one, and nobody can use someone else's.
 
-**3. Create the key on the PC.** In PowerShell (OpenSSH already comes with Windows 10/11):
-```powershell
-ssh-keygen -t ed25519            # press Enter for everything (or set a passphrase and use ssh-agent)
-```
+## 3. What you need
 
-**4. Authorize the key on the server** (it will ask for your server password one last time):
-```powershell
-type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh usuario@mi-servidor "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
-```
+- What section 1 asks for: an API key with credit, or your subscription.
+- [Telegram](https://telegram.org) on your phone.
+- That computer's password, in case a system program is missing. If you're not its administrator, the installer tells you which line to send them.
 
-**5. Check that it logs in without a password:**
-```powershell
-ssh usuario@mi-servidor echo ok        # must print "ok" without asking for anything
-```
-The first time it asks whether you trust the server: answer `yes`. The app uses `StrictHostKeyChecking=accept-new`: it accepts a new server, but refuses to connect if its fingerprint changes later (protection against impersonation).
+## 4. Install it
 
-**6. Test the main tunnel by hand** (optional, to understand it). Leave this window open:
-```powershell
-ssh -N -L 127.0.0.1:18770:127.0.0.1:8770 usuario@mi-servidor
-```
-and in another window:
-```powershell
-curl.exe http://127.0.0.1:18770/health
-```
-If it replies with JSON, the tunnel works. Close the first window: from now on the app opens it.
-
-**7. Open the app.** With `host` and `user` set correctly in `config.json`, the app connects on its own. In its log (`%APPDATA%\Jarvis HUD\jarvis-hud.log`) you will see `puente: contraseña obtenida`.
-
-### 8.3 Enable the hands (Windows-MCP)
-
-The "hands" let Jarvis use any program like a person would. The app starts and monitors them. To enable them:
-
-1. On the PC, install `uv` and Windows-MCP:
-   ```powershell
-   winget install astral-sh.uv
-   uv tool install windows-mcp==0.9.1
-   ```
-2. On the server, the installer already created `~/.config/jarvis-apps/windows-mcp.json` with a password and port 8775. Copy that password into Hermes's `config.yaml` (section `mcp_servers.windows`, see `plantillas/config.example.yaml`) and restart Jarvis (`hermes gateway restart`).
-3. Open the app. In its log you will see `manos: Windows-MCP en marcha` and `manos: túnel de vuelta abierto`. On the server, `ss -tln | grep 8775` should show the port listening.
-
-Security: Windows-MCP only listens on the PC's `127.0.0.1`, requires a password and starts **without** the dangerous tools (PowerShell, Windows registry, files, processes, web capture, notifications). Before each visible action, the app warns you on screen and by voice. If you move the mouse, you get control back instantly.
-
-To disable PC control: in the app, set `"pcJarvis": false` in `config.json`.
-
-### 8.4 Copy files from the server to the PC
-
-With the same key:
-```powershell
-scp -r "usuario@mi-servidor:~/jarvis-hud/app/dist/Jarvis HUD-win32-x64" $env:USERPROFILE\Downloads\
-```
-
-## 9. Step 6: voice on your phone
-
-The bridge also serves a web page for the phone on `127.0.0.1:8771`, which is published **only inside your Tailscale private network**:
+Open the terminal on that Linux computer, with your normal user (no `sudo`), paste this and press Enter:
 
 ```bash
-echo "tu-cuenta@ejemplo.com" > ~/jarvis-hud/server/mobile_allowed   # Tailscale accounts allowed in
-sudo tailscale serve --bg 8771
-tailscale serve status                                         # gives you the https://...ts.net address
+curl -fsSL https://raw.githubusercontent.com/AlbertoRSR/jarvis/main/instalar.sh | bash
 ```
 
-Open that address on your phone (with Tailscale on) and add it to your home screen. The bridge checks the `Tailscale-User-Login` header: if your account is not in `mobile_allowed`, it doesn't respond.
+If it says `git`, `curl` or `python3` is missing, copy the line it gives you and try again. From there, answer the questions:
 
-## 10. Optional pieces and how to enable each one
+- Type `2` for English at the first question.
+- The answer in brackets is the one used if you just press Enter.
+- Keys are **not shown** when you paste them. That's normal. In many terminals you paste with Ctrl+Shift+V or the right mouse button.
+- Before installing anything that isn't part of Jarvis, or using `sudo`, it shows you the command and asks.
+- You can stop with Ctrl+C and run it again: it remembers your answers and breaks nothing.
 
-| Piece | What it does | How to enable it |
+Everything stays in your home folder. Keys are saved only in `~/.hermes/.env`, which only your user can read.
+
+Want to see what it would do first? `git clone https://github.com/AlbertoRSR/jarvis.git && cd jarvis && ./instalar.sh --prueba`. Prefer to do it by hand? [ADVANCED.md](ADVANCED.md).
+
+## 5. How to get each key
+
+A key is like a password that spends your money: don't share it or send it in a chat. On each website you can delete it and set a **spending limit**; do set one.
+
+| What for | Where | Steps |
 |---|---|---|
-| Pending tasks and email watchers | "When X happens, do Y"; email alerts | `systemctl --user enable --now jarvis-cada-minuto.timer` |
-| Extra email over IMAP | Two mailboxes in addition to Gmail (`proyecto` and `negocio`, the second read-only) | Install [himalaya](https://github.com/pimalaya/himalaya) v2 and create the accounts with those names in `~/.config/himalaya/config.toml` (`imap.*` format) |
-| Gmail and Calendar | Reading email, calendar | Hermes `google-workspace` skill: `hermes skills` and follow its OAuth setup |
-| Memories | Memory of days and weeks, with no cost per search | Python environment (see below) + `systemctl --user enable --now jarvis-recuerdos.service` |
-| Ear and voice judge | Tells whether a sentence was meant for Jarvis | whisper.cpp + Python environment (see below) + `jarvis-oido-whisper`, `jarvis-oido-directo` (and `jarvis-oido-sombra` for testing) |
-| Newspaper | Personal PDF newspaper every morning | Edit `~/proyectos/periodico/SECCIONES.md` + `systemctl --user enable --now periodico.timer` |
-| Youtuber | PDF summaries of videos | `GEMINI_API_KEY` in `.env` (`youtuber` plugin already active) |
-| Claude Code chats | Jarvis talks to your Claude Code chats | [Claude Code](https://claude.com/claude-code) installed; your chats in `programas/sesiones-claude/sesiones.py` (CHATS) and on the map (`hud/server/documentos.py`); always-on maintenance chat with `claude-general.service` |
-| Workshop and missions | Jarvis hands programs and long goals to Claude Code (subscription) | Claude Code installed and logged in; scripts in `~/mantenimiento-jarvis/taller/`; the usage-limit guard (`limite-claude`, `guardar-limites`) keeps it from draining your subscription |
-| Discord and Spotify on the PC | Mute, call, music | Create your app on Discord/Spotify and save its details with `herramientas/poner-claves-apps.sh discord` or `spotify` |
-| Watchman | Checks that the services are still alive and alerts you | Review `hud/vigia/vigia.sh` + `systemctl --user enable --now vigia.service` |
-| Trading team | Daily report, alerts, reviewer | Trading profiles + market data keys in `.env` + tasks with `hermes cron` (see `hermes/scripts/informe_trading_*.py`) |
+| Claude (API) | [console.anthropic.com](https://console.anthropic.com/settings/keys) | Create the account, add credit under "Billing" and press "Create Key" |
+| OpenAI (API or voice) | [platform.openai.com](https://platform.openai.com/api-keys) | Create the account, add credit under "Billing" and press "Create new secret key" |
+| Gemini (API) | [aistudio.google.com](https://aistudio.google.com/apikey) | Sign in with your Google account and press "Create API key" |
+| Groq (recognising your voice) | [console.groq.com](https://console.groq.com/keys) | Create the account and press "Create API Key" |
 
-### Python environment for the ear and the memories
+**Telegram.** The bot is your Jarvis' Telegram account:
 
-```bash
-python3 -m venv ~/.local/share/oido/venv
-~/.local/share/oido/venv/bin/pip install numpy anthropic tokenizers faster-whisper sherpa-onnx onnxruntime soundfile
-```
+1. In Telegram, search for **@BotFather** (the one with the blue tick) and send it `/newbot`.
+2. Give it a name ("Jarvis") and a username ending in `bot` ("marthas_jarvis_bot").
+3. It replies with a long code. Paste it into the installer.
+4. The installer gives you a number: send it to your bot. That tells it which account is yours, and Jarvis won't obey anyone else.
 
-### Whisper server (ear)
+## 6. Your first conversation
 
-```bash
-git clone https://github.com/ggml-org/whisper.cpp ~/.local/opt/whisper.cpp
-cd ~/.local/opt/whisper.cpp && cmake -B build && cmake --build build -j   # add -DGGML_VULKAN=1 or CUDA if you have a graphics card
-mkdir -p ~/.local/share/oido/modelos/whispercpp
-# download ggml-large-v3-turbo-q8_0.bin into that folder (see the whisper.cpp README)
-systemctl --user enable --now jarvis-oido-whisper.service
-```
+When it finishes, Jarvis says hello on Telegram. He'll ask what you do and what takes up most of your time, and suggest a few things made for you. Answer him as you would a person. Some examples, in case they help:
 
-The judge learns from your sentences: in the first few days it is less accurate. Every night, Claude Sonnet labels the day's sentences (`oido/noche.py`) and the judge is retrained (`oido/juez.py entrenar`). Your voiceprint is created with `oido/huella.py`.
+| If you are… | You can say |
+|---|---|
+| Self-employed | "I want an AI that handles my invoices" · "Remind me ten days before each quarter ends" |
+| Running a shop | "Write down the orders that come in and tell me what's running out" · "Draft a reply to this customer" |
+| A student | "Make me a plan for the exam on the 20th" · "Quiz me on this topic until I know it" |
+| In an office | "Sum up what matters every morning" · "Turn these notes into minutes" |
+| A creator | "Give me ideas based on what's working in my field" · "Set up an agent to prepare my scripts" |
+| A programmer | "Create an agent for this project" · "Find out why this program fails" |
+| Running a home | "Remind me about the bins on Tuesdays" · "Compare these two electricity offers" |
 
-### Scheduled tasks
+If you ask for something that has to be built, he asks a few questions, tells you the plan and what it uses up, and builds it once you say yes. He can also teach you to do it. **He will always ask for your yes** before paying, sending something to another person, deleting or filing anything official.
 
-Some pieces need something to wake them up on time:
+## 7. The Programmer
 
-- **Your user crontab** (`crontab -e`): routines, health watchdog, nightly memories, voice-judge training and game deals. A commented example is in `~/mantenimiento-jarvis/crontab.example`. Copy only the lines for what you use.
-- **Hermes tasks without AI** (whatever they print is delivered to the `--deliver` target; use `telegram` to see it, `local` otherwise):
-  ```bash
-  hermes cron create --script mapa_indice.py  --no-agent --deliver local "0 * * * *"     # file index, hourly
-  hermes cron create --script youtuber_cola.py --no-agent --deliver local "*/5 * * * *"  # YouTube summary queue
-  ```
-  The trading team has its own (`informe_trading_*.py`, `revision_trading_*.py`, `vigilar_alertas.py`, `explorador_diario.py`): create them the same way with the schedule you want.
-- **Hermes tasks with AI**, for example a morning briefing:
-  ```bash
-  hermes cron create --deliver telegram "0 9 * * *" "Good morning: summarise today's agenda, important emails and the weather. If today's newspaper exists at ~/proyectos/periodico/hemeroteca/hoy/periodico.pdf, send it to me."
-  ```
-  (See `hermes cron create --help` for your version's options.)
-- **User systemd:** `jarvis-cada-minuto.timer` (pending actions and email watchers) and `periodico.timer` (newspaper at 05:30).
+At the end, the installer offers you a **Programmer**: an agent that looks after your Jarvis. Tell it in your own words what's wrong or what you'd like ("he doesn't remind me in the mornings", "I'd like shorter answers"). It looks into it, explains, waits for your yes, makes a copy, changes it and checks it. It writes down every change and how to undo it. Its instructions forbid it to open your keys, use `sudo`, pay or publish anything without your permission.
 
-> `voz-telegram` is an old plugin replaced by `hilo-comun`. It is included for reference and does not need to be enabled.
+- **Through Jarvis:** "tell the programmer to…".
+- **Directly:** on the server, type `jarvis-programador`. With Claude Code and a subscription, while it's open you can also follow the conversation from the Claude app or claude.ai/code ([Remote Control](https://code.claude.com/docs/en/remote-control)).
 
-## 11. Check that everything works
+It needs one of the engines in section 10; without one, the installer doesn't offer it. If you said no, just tell Jarvis whenever you like: "create the programmer".
 
-```bash
-hermes doctor                                  # Hermes configuration
-hermes gateway status                          # Jarvis alive
-hermes plugins list                            # Jarvis plugins active
-systemctl --user list-timers | grep jarvis     # the every-minute timer
-curl -s http://127.0.0.1:8770/health           # voice bridge
-tail -n 50 ~/.hermes/logs/agent.log            # latest logs
-```
+## 8. The Windows app
 
-And the real test: write "what can you do?" on Telegram and say "Hey Jarvis" in front of the PC.
+A window on your PC to talk to Jarvis, who can open programs and websites for you. Without a voice key it's a **written chat**; if you add an OpenAI key by running the installer again, voice appears by itself.
+
+1. **On the server**, if you said you wanted the app: `~/jarvis-hud/construir-app.sh`. It takes a few minutes and about 1 GB.
+2. **On the PC**, open PowerShell (Start menu, type "PowerShell") and paste:
+   ```powershell
+   irm https://raw.githubusercontent.com/AlbertoRSR/jarvis/main/hud/instalar-windows.ps1 | iex
+   ```
+3. It asks for the server's address and your user and, the first time, your password. Then it leaves a shortcut on your desktop.
+
+The server must accept SSH connections (`sudo apt install openssh-server`). If the PC and the server aren't in the same house, use [Tailscale](https://tailscale.com/download) on both: it creates a private network without opening ports. With WSL2, install `openssh-server` in Ubuntu too and use `localhost` as the server. Windows may warn that it doesn't know the program, because it isn't signed.
+
+## 9. On your phone
+
+Telegram works with nothing else to install. There is also a web page you can add to your home screen, with the same chat (or voice, if you have it). It can only be seen inside your Tailscale network: the steps are in [ADVANCED.md](ADVANCED.md#9-step-6-voice-on-your-phone).
+
+## 10. Agent engines
+
+Agents, the Programmer, the newspaper and long tasks are done by one of these programs, with your account. The assistant helps you install one; Jarvis can also switch it ("use Codex for the agents").
+
+| Engine | Install | Sign in | Status |
+|---|---|---|---|
+| [Claude Code](https://code.claude.com/docs/en/setup) | `curl -fsSL https://claude.ai/install.sh \| bash` | `claude auth login` | The most tested |
+| [Codex](https://developers.openai.com/codex) | `npm install -g --prefix ~/.local @openai/codex` | `codex login` | Little tested |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `npm install -g --prefix ~/.local @google/gemini-cli` | With `GEMINI_API_KEY` in `~/.hermes/.env` | Not tested with a real account |
+
+Codex and Gemini need [Node.js](https://nodejs.org). Agents can only write in their own folder and the ones you authorise, and never use the modes that skip permissions. For automation, OpenAI recommends signing in to Codex with an API key.
+
+**What only works with one company today:** live voice needs OpenAI; YouTube summaries need both Gemini and Claude; training the voice judge needs Claude; and missions that drive your PC work best with Claude Code. Everything else works with the one you choose, although Jarvis was built and tuned with Claude.
+
+## 11. What it costs
+
+It depends on how much you use it and which model you choose. We don't give a monthly figure because it would be made up: set a spending limit, use it for a week and look at your provider's website.
+
+- **API.** You pay per *token* (a piece of a word) going in and out. Official prices seen on 24 December 2026, per million input and output tokens: Claude Sonnet 5.6, $2 and $10 ([Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing)); GPT-6.2 Sol, $2 and $10 ([OpenAI's prices](https://developers.openai.com/api/docs/pricing)). Gemini's are on [its page](https://ai.google.dev/gemini-api/docs/pricing). A long task uses far more than a question.
+- **Claude subscription.** Pro, $20 a month if you pay monthly; Max, from $100 (seen on 24 December 2026 at [claude.com/pricing](https://claude.com/pricing), before tax). When you reach the usage limit, Jarvis doesn't answer until it renews.
+- **Voice.** OpenAI charges per minute of open call. The app hangs up by itself when you go quiet.
+- **The computer.** The mini PC's electricity or the VPS fee.
 
 ## 12. Common problems
 
-| Symptom | Likely cause | Solution |
-|---|---|---|
-| Jarvis doesn't pick up SOUL changes on Telegram | Instructions are fixed when the conversation starts | Send `/new` |
-| The app says it can't connect | SSH key missing or `host`/`user` set incorrectly | `ssh usuario@mi-servidor echo ok` from PowerShell |
-| `Permission denied (publickey)` | The key is not in `authorized_keys` | Repeat step 8.2.4 |
-| `remote port forwarding failed for listen port 8775` | An old SSH connection is still holding the port | On the server, `ss -tlnp \| grep 8775` and close that connection; or restart the app after a minute |
-| The hands don't work | Windows-MCP not installed or no password in `config.yaml` | Check the app log (`manos:` lines) |
-| Transcription comes out in English | Language missing in `stt` | `hermes config set stt.groq.language es` |
-| "Hey Jarvis" is slow | Vosk gives the result when the sentence ends | Say "Hey Jarvis" and pause briefly |
-| Jarvis goes down when the server restarts | *Linger* missing or the service is not enabled | `loginctl enable-linger $USER` and `hermes gateway install` |
+First: `cd ~/jarvis && ./instalar.sh --comprobar`. It tells you plainly what works and what doesn't. If you have the Programmer, tell it.
 
-## 13. How much it costs
+| What happens | What to do |
+|---|---|
+| "I didn't get the number" when connecting Telegram | Open the bot you just created, press "Start" and type the number exactly |
+| Jarvis doesn't answer | `--comprobar`. Usually it's no credit, a badly copied key or your subscription's limit |
+| He stops answering when you log out | An administrator permission is missing: `sudo loginctl enable-linger YOUR_USER` |
+| He ignores a change in his instructions | Send `/new` on Telegram. With a Claude subscription: `jarvis-claude nuevo` |
+| The app says there's no connection | Is the server on? In PowerShell, `ssh user@server` must get in without asking for a password |
+| The app shows a written chat and you want voice | Run `./instalar.sh` again and add the OpenAI key |
+| Voice disappeared after updating Hermes | Jarvis is tested with Hermes 0.22.7; with another version it may fall back to the written chat |
+| On WSL2, "User services are not available" | Put `[boot]` and, below it, `systemd=true` in `/etc/wsl.conf`; in PowerShell, `wsl --shutdown`, and open Ubuntu again |
 
-Every message costs money in the APIs. As a rough guide:
+## 13. Update, check and remove
 
-- **Jarvis on Sonnet** works best. Haiku is several times cheaper, but skips more rules.
-- **The team and the intern** use Sonnet; the trading reviewer uses Opus. Give them work when it pays off.
-- **Live voice (gpt-live)** charges per minute of open session, even in silence. That's why the app hangs up on its own after a few seconds of silence and parks the call while Jarvis is working.
-- **Very long conversations** are expensive: `session_reset` starts a new one every day at 4:00, and the memories and the shared thread keep continuity.
-- The Hermes cost counter **falls short**: the real reference is each provider's console. Set a monthly spending limit on each one.
+```bash
+cd ~/jarvis
+./instalar.sh --comprobar      # is everything all right?
+./instalar.sh --actualizar     # latest version, with your previous answers
+./instalar.sh                  # change something or add parts
+./instalar.sh --desinstalar    # remove it
+```
+
+Updating keeps a copy of every file that changes, and doesn't touch your keys, your `SOUL.md`, your memory or your agents. Removing deletes what the installer put there and leaves anything you changed; at the end it tells you what's left and how to remove it. Remember to delete the keys on each company's website too.

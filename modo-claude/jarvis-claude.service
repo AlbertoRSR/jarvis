@@ -1,0 +1,12 @@
+[Unit]
+Description=Jarvis (modo suscripción: Claude Code oficial con su canal de Telegram)
+
+[Service]
+Type=forking
+ExecStart=%h/.local/bin/jarvis-claude iniciar
+ExecStop=%h/.local/bin/jarvis-claude parar
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

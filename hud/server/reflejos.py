@@ -17,10 +17,11 @@ import re
 import time
 import urllib.request
 from pathlib import Path
+import sys as _sys; _sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes")); import ia_api
 
-HERMES = Path.home() / ".hermes"
+HERMES = Path.home() / (".jarvis" if (Path.home() / ".jarvis/modo-claude").exists() else ".hermes")
 REGISTRO = HERMES / "propio" / "reflejos.jsonl"
-MODELO = "claude-sonnet-5-5"
+MODELO = "claude-sonnet-5-6"
 MAX_VUELTAS = 5
 PLAZO_S = 20            # si Claude tarda más que esto en una vuelta, se pasa al Jarvis completo
 ACTIVO = HERMES / "propio" / "ajustes.json"   # reflejos.activo (true/false) se cambia con la herramienta `ajuste`
@@ -103,19 +104,13 @@ def _sistema() -> str:
 
 
 def _clave() -> str:
-    for linea in (HERMES / ".env").read_text().splitlines():
-        if linea.startswith("ANTHROPIC_API_KEY="):
-            return linea.split("=", 1)[1].strip().strip('"').strip("'")
-    raise RuntimeError("falta la clave de Anthropic")
+    return ""  # la clave la busca ia_api (Anthropic, OpenAI o Gemini)
 
 
 def _claude(mensajes, modelo):
     cuerpo = {"model": modelo, "max_tokens": 600, "system": _sistema(), "tools": _herramientas(), "messages": mensajes,
               "output_config": {"effort": "low"}}
-    r = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(cuerpo).encode(), method="POST",
-                               headers={"content-type": "application/json", "x-api-key": _clave(), "anthropic-version": "2023-06-01"})
-    with urllib.request.urlopen(r, timeout=PLAZO_S) as resp:
-        return json.load(resp)
+    return ia_api.llamar(cuerpo, PLAZO_S)
 
 
 DECISIONES = Path.home() / "proyectos" / "oido" / "juez" / "directo.jsonl"

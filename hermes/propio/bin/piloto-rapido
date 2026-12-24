@@ -16,7 +16,7 @@ Cómo funciona (la mente grande PLANEA y SUPERVISA; este programa ACTÚA):
 Uso:  piloto-rapido <carpeta>      (en la carpeta: plan.json; para pararlo, crear el archivo PARAR)
 plan.json: {"region": [x0,y0,x1,y1] píxeles de pantalla, "vigilar": [x0,y0,x1,y1] (opcional; por defecto la región),
             "botones": {"nombre": [x, y], …} píxeles de pantalla, "instrucciones": "qué mirar y qué hacer",
-            "modelo": "claude-sonnet-5-5", "max_min": 30, "mirar_cada_s": 8, "comprobar_ms": 900, "ancho_imagen": 1100}
+            "modelo": "claude-sonnet-5-6", "max_min": 30, "mirar_cada_s": 8, "comprobar_ms": 900, "ancho_imagen": 1100}
 """
 import base64, importlib.util, json, os, subprocess, sys, time, urllib.request
 from pathlib import Path
@@ -127,17 +127,15 @@ def decidir(plan, jpg, historial, clave):
                + ("\n\nBOTONES QUE PUEDES PULSAR: " + ", ".join(botones) if botones else ""))
     esquema = dict(herramienta["input_schema"], additionalProperties=False)  # salida estructurada (Sonnet 5.5 no admite herramienta obligada)
     esquema["required"] = ["veo", "accion", "botones", "porque"]
-    cuerpo = {"model": plan.get("modelo") or "claude-sonnet-5-5", "max_tokens": 400,
+    cuerpo = {"model": plan.get("modelo") or "claude-sonnet-5-6", "max_tokens": 400,
               "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": esquema}},
               "system": [{"type": "text", "text": sistema, "cache_control": {"type": "ephemeral"}}],
               "messages": [{"role": "user", "content": [
                   {"type": "text", "text": "Lo último que ha pasado (más antiguo primero):\n" + ("\n".join(historial[-8:]) or "(nada aún)")},
                   {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(jpg).decode()}},
                   {"type": "text", "text": "¿Qué toca hacer ahora?"}]}]}
-    r = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(cuerpo).encode(), method="POST",
-                               headers={"content-type": "application/json", "x-api-key": clave, "anthropic-version": "2023-06-01"})
-    with urllib.request.urlopen(r, timeout=15) as resp:
-        d = json.load(resp)
+    sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes")); import ia_api
+    d = ia_api.llamar(cuerpo, 15)
     for b in d.get("content", []):
         if b.get("type") == "text" and b.get("text", "").strip().startswith("{"):
             return json.loads(b["text"])

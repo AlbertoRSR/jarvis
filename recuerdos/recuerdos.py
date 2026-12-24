@@ -27,7 +27,8 @@ BASE = H / ".local/share/recuerdos"
 INDICE = BASE / "indice.db"
 DATOS = BASE / "datos.jsonl"     # datos estables de Tony que saca el proceso de cada noche (fase B)
 M = H / ".local/share/oido/modelos/minilm"
-PUERTO = 8656
+import sys as _sys; _sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes")); import puertos
+PUERTO = puertos.puerto("JARVIS_RECUERDOS_PORT")
 NOTA = re.compile(r"^\[Note: this message is a delegation.*?\]\n(\[Recent spoken conversation.*?\]\n)?\n?", re.S)
 
 _tok = _ses = None
@@ -275,6 +276,8 @@ class Peticion(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if not puertos.mismo_usuario(self.client_address):   # otro usuario del ordenador: no puede leer estos recuerdos
+            self.send_response(403); self.end_headers(); return
         u = urlparse(self.path); a = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path != "/buscar":
             self.send_response(404); self.end_headers(); return

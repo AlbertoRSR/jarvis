@@ -36,6 +36,7 @@ There is **only one Jarvis**, whichever way you talk to it. What you say by voic
 |---|---|
 | **Voice on the PC** | With the Jarvis HUD app open, say "Hey Jarvis" and talk normally. You can interrupt it. If you stop talking for a while, it hangs up to save money. |
 | **Voice on the phone** | A web page you install as an app on your phone. It only works inside your private network (Tailscale). |
+| **App chat** | Without a voice key, the PC app and the phone web page show a written chat. |
 | **Telegram** | Write or send voice notes to its bot. It replies in text (and can reply with voice). |
 
 Useful things to say:
@@ -207,6 +208,14 @@ Each job for the team costs much more than talking to Jarvis, so it only uses it
 - **Document map.** The app shows your project files as 3D bubbles. Jarvis can find a document and fly you to it, or open the chats window.
   - "Show me the sales report on the map", "Open the document map", "Open the chats window"
 
+### Your own agents and the Programmer
+
+Jarvis can **create an AI for a specific job**, with its own folder, instructions, memory and, if you like, schedule. Tell him the problem and he picks: often a program or a routine is enough. Agents work with Claude Code, Codex or Gemini CLI.
+
+- "I want an AI that handles my invoices"
+- "Tell the invoices one that November's are missing", "Which agents do I have?", "Stop the scripts one"
+- "Tell the programmer I'm not getting my morning reminder": the **Programmer** is the agent that maintains your Jarvis. It diagnoses, explains the change and makes it once you say yes.
+
 ## 11. YouTube video summaries
 
 It makes a PDF with a reading guide, an explained summary and a detailed summary of a video or a whole playlist, and sends it to you on Telegram. Gemini "watches" the videos and Claude writes.
@@ -220,7 +229,7 @@ Examples: "Summarise this video", "How much would it cost to summarise this play
 
 Every night a program with Claude prepares a **personal newspaper in PDF** with the sections you choose (in the example: front page, your day, artificial intelligence, science, space, technology, markets, Spain, world…), with photos, sources and the status of each story (announced, preprint, verified, official…). It does not repeat stories already told unless they have moved on. Jarvis sends it to you in the morning.
 
-Sections and your interests are defined in `periodico/SECCIONES.md` and in the editor's instructions (`periodico/CLAUDE.md`). It uses Claude Code with a Claude subscription (not the API).
+You change it by talking: "make me one about architecture and football", "drop the markets", "call it The Martha Gazette". Your agent engine prepares it (Claude Code is the most tested) and it uses a fair amount of that subscription.
 
 ## 13. Markets and trading
 
@@ -246,6 +255,7 @@ Without you asking, you get on Telegram:
 
 The Jarvis HUD app (Windows) is a floating window with an animated core that reacts to the voice. It has:
 
+- **written chat** when there's no voice key: the same Jarvis, with what you've said on Telegram;
 - small, normal and **big** mode (covers the whole screen, transparent, and the mouse passes through);
 - tabs that open inside its window or separately: **document map**, **Claude Code chats**, **3D office** (the team of specialists working at their desks according to the real board) and **"What I can do"**;
 - PC figures (CPU, memory, graphics card);
@@ -258,7 +268,7 @@ The 3D office also includes pieces from another of the author's projects (a 3D f
 
 | Feature | Depends on |
 |---|---|
-| Jarvis in general, intern, team | Anthropic API (Claude); optional fallback on xAI (Grok) |
+| Jarvis in general, intern, team | Anthropic, OpenAI or Gemini API, or a subscription ([what changes](INSTALL.md#1-api-key-or-subscription)); optional fallback on xAI (Grok) |
 | Telegram | A Telegram bot |
 | Voice on PC and phone | OpenAI API (real-time voice); Groq to confirm "Hey Jarvis" |
 | Phone voice | Tailscale (private network) |
@@ -273,7 +283,7 @@ The 3D office also includes pieces from another of the author's projects (a 3D f
 | Finding files on the PC | Everything (voidtools) |
 | In-game performance | MSI Afterburner and RivaTuner |
 | YouTube summaries | Gemini (Google) and Claude |
-| Newspaper, workshop and missions | Claude Code with a Claude subscription |
+| Agents, Programmer, newspaper, workshop and missions | Claude Code, Codex or Gemini CLI with your account |
 | Market data | Alpaca, EODHD, Binance, FRED, Finnhub (free keys) |
 | Live hearing (voice judge) | A GPU for whisper.cpp (recommended) |
 

@@ -1,14 +1,14 @@
 # Ajustes de Hermes que usa Jarvis. NO copies este archivo encima de tu ~/.hermes/config.yaml:
 # Hermes genera el suyo (con cientos de valores por defecto). Aplica solo estas claves, por ejemplo:
-#   hermes config set model.default claude-sonnet-5-5
+#   hermes config set model.default claude-sonnet-5-6
 # o edita a mano las secciones equivalentes (haz antes una copia del archivo).
 
 model:
-  default: claude-sonnet-5-5        # cerebro de Jarvis. Más barato: claude-haiku-5-5 (se salta más reglas)
-  provider: anthropic
+  default: claude-sonnet-5-6        # cerebro de Jarvis. Más barato: claude-haiku-5-5 (se salta más reglas)
+  provider: anthropic               # o  openai-api  /  gemini  (lo elige el instalador; a mano, con  hermes model)
 
 delegation:                         # el «becario»: subagente para trabajo fino y largo
-  model: claude-sonnet-5-5
+  model: claude-sonnet-5-6
   provider: anthropic
   fallback_providers:
     - provider: xai
@@ -20,8 +20,8 @@ fallback_providers:                 # si Anthropic falla o te quedas sin crédit
 
 model_aliases:
   rapido: {model: claude-haiku-5-5, provider: anthropic}
-  listo:  {model: claude-sonnet-5-5, provider: anthropic}
-  genio:  {model: claude-opus-5-5, provider: anthropic}
+  listo:  {model: claude-sonnet-5-6, provider: anthropic}
+  genio:  {model: claude-opus-5-6, provider: anthropic}
 
 plugins:
   enabled:                          # el instalador los activa con  hermes plugins enable <nombre>
@@ -35,6 +35,8 @@ plugins:
     - mapa-documentos
     - pc-control
     - autoajuste
+    - agentes                       # crea y lleva agentes propios (Claude Code, Codex o Gemini CLI)
+    - bienvenida                    # la primera conversación, una sola vez
 
 session_reset:                      # conversación nueva cada día a las 4:00 (conversaciones eternas = caras y peores)
   mode: daily
@@ -80,12 +82,12 @@ telegram:
       allow_silence: true           # Jarvis puede no contestar (p. ej. si la voz ya lo atendió)
 
 # Manos en el PC (Windows-MCP), por el túnel SSH inverso. La contraseña la crea el instalador en
-# ~/.config/jarvis-apps/windows-mcp.json: copia su "token" aquí (o léelo de un archivo si tu Hermes lo permite).
+# ~/.config/jarvis-apps/windows-mcp.json: el instalador guiado guarda su «token» en ~/.hermes/.env como JARVIS_MANOS_CLAVE.
 mcp_servers:
   windows:
-    url: "http://127.0.0.1:8775/mcp"
+    url: "http://127.0.0.1:8775/mcp"       # el puerto, el JARVIS_MANOS_PORT de ~/.config/jarvis/puertos.env
     headers:
-      Authorization: "Bearer PEGA_AQUI_EL_TOKEN_DE_windows-mcp.json"
+      Authorization: "Bearer ${JARVIS_MANOS_CLAVE}"
     lazy: true
     tools:
       exclude: [PowerShell, Registry, FileSystem, Process, Scrape, Notification]

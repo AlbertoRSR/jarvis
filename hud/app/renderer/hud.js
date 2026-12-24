@@ -92,7 +92,7 @@ let pinned = false // true = Tony eligió la versión grande; no se encoge sola
 // Saludo al activarse («¿Sí? ¿Qué deseas?»), con la misma voz de la conversación.
 let greeting = null, greetingText = '', greetedAt = 0
 async function loadGreeting() {
-  if (greeting) return
+  if (greeting || window.ChatEscrito?.activo) return
   try {
     const g = await window.jarvis.greeting()
     if (g && g.mp3_b64) { greeting = new Audio('data:audio/mpeg;base64,' + g.mp3_b64); greeting.preload = 'auto'; greetingText = g.text }
@@ -352,6 +352,7 @@ let juezDesde = Date.now() / 1000, juezFrase = '', pendienteNombre = null, ultim
 async function juezBucle() {
   if (!JUEZ) return
   for (;;) {
+    if (window.ChatEscrito?.activo) { await new Promise(r => setTimeout(r, 5000)); continue }
     try {
       const r = await window.jarvis.decisiones(juezDesde, 20)
       if (r && r.voz_modo) ponerModoVoz(r.voz_modo)
@@ -683,6 +684,7 @@ setInterval(() => {
 
 // ------------------------------------------------------------------ escucha "Hey Jarvis"
 async function startWake() {
+  if (window.ChatEscrito?.activo) return // sin voz: ni micrófono ni «Hey Jarvis»
   if (!wakeWanted || live) return
   try {
     if (!wake) {
@@ -719,6 +721,7 @@ function stopWake() { try { wake?.stop() } catch { /* nada */ } micLevel = 0; se
 // ------------------------------------------------------------------ conversación
 async function talk(origin) {
   if (live) return
+  if (window.ChatEscrito?.activo) { expand(true); window.ChatEscrito.foco(); return }
   if (ui.link !== 'up') { setState('error', 'Sin conexión con el servidor'); return }
   stopWake()
   expand(false)
@@ -1094,24 +1097,26 @@ window.jarvis.onCommand(c => {
   if (c === 'sounds-off') Sfx.setEnabled(false)
   if (c === 'wake-off') { wakeWanted = false; stopWake(); if (!live) setState('nowake') }
   if (c === 'wake-on') { wakeWanted = true; startWake() }
-  if (c === 'rec-on') window.Recorder?.start()
+  if (c === 'rec-on' && !window.ChatEscrito?.activo) window.Recorder?.start()
   if (c === 'rec-off') window.Recorder?.stop()
   if (c === 'overlay-on') overlayOn()
   if (c === 'overlay-off') overlayOff()
 })
 
 window.jarvis.onStatus(s => {
-  const was = ui.link
+  const habiaChat = !!window.ChatEscrito?.activo, chat = !!window.ChatEscrito?.estado(s)
+  const was = habiaChat && !chat && s.link === 'up' ? 'down' : ui.link // si acaban de poner la clave de la voz, se arranca la voz como al conectar
+  if (chat && !habiaChat) { stopWake(); window.Recorder?.stop?.() }
   Object.assign(ui, s)
   noteEpoch(s.epoca)
-  $('tLink').textContent = s.link === 'up' ? `servidor OK · voz ${s.voice || ''}` : 'reconectando…'
+  $('tLink').textContent = s.link === 'up' ? (chat ? 'servidor OK · chat escrito' : `servidor OK · voz ${s.voice || ''}`) : 'reconectando…'
   if (s.link === 'up' && was !== 'up') {
     line('ok', '✓', 'Conectado con el servidor de Jarvis')
-    window.jarvis.config().then(c => { cfg = { ...cfg, ...c }; if (cfg.recordTraining && window.Recorder && !window.Recorder.on) window.Recorder.start() }).catch(() => {})
+    window.jarvis.config().then(c => { cfg = { ...cfg, ...c }; if (cfg.recordTraining && !window.ChatEscrito?.activo && window.Recorder && !window.Recorder.on) window.Recorder.start() }).catch(() => {})
     loadGreeting()
     if (!live && parked && readyAnswers.length) talk('resume') // la respuesta llegó sin conexión: se dice ahora
     else if (!live && parked) { setState('think', 'Jarvis trabajando · voz en pausa'); startWake() }
-    else if (!live) { setState(wakeWanted ? 'idle' : 'nowake'); startWake() }
+    else if (!live) { chat ? setState('idle', window.ChatEscrito.etiqueta) : setState(wakeWanted ? 'idle' : 'nowake'); startWake() }
     if (isExpanded()) refreshPanels()
   }
   if (s.link === 'down' && !live) setState('error', s.detail ? 'Sin conexión' : 'Conectando…')
@@ -1125,6 +1130,7 @@ tick(); setInterval(tick, 10000)
 
 // ------------------------------------------------------------------ actividad de Jarvis en directo
 window.jarvis.onActivity(ev => {
+  if (window.ChatEscrito?.recibe(ev)) return
   // Cada aviso lleva el número de la llamada que hizo el encargo (gen): lo de una llamada ya cerrada no se mezcla.
   if (ev.gen != null && ev.gen !== callGen) {
     if (ev.t === 'approval') onStaleApproval(ev)
@@ -1201,6 +1207,7 @@ if (window.Recorder) {
 // colgado, la app vuelve a llamar sola (sin saludo) para decirlo, igual que con la «voz en pausa».
 window.jarvis.onAviso?.(c => {
   if (!c.hablar) return
+  if (window.ChatEscrito?.activo) { window.ChatEscrito.aviso(String(c.texto || ''), c.decir ? '' : String(c.nombre || '')); return }
   if (c.decir) { // 0.9.18.2: una rutina quiere que Jarvis le diga algo (saludo, «¿de verdad has terminado de estudiar?»…)
     line('ok', '💬', String(c.texto || '').slice(0, 80))
     readyAnswers.push({ aviso: true, decir: true, answer: String(c.texto || '').slice(0, 1500) })

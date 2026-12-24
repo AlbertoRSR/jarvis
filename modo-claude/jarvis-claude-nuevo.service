@@ -1,0 +1,8 @@
+[Unit]
+Description=Jarvis: conversación limpia cada madrugada
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user stop jarvis-claude.service
+ExecStart=/usr/bin/rm -f %h/.jarvis/conversacion-abierta
+ExecStart=/usr/bin/systemctl --user start jarvis-claude.service

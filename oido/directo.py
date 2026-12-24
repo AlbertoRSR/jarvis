@@ -3,7 +3,7 @@
 La app del PC manda cada frase en cuanto Tony la termina (PCM 16 kHz con ~2 s de audio previo, más las marcas de la
 app). El puente la deja en ~/proyectos/oido/directo/entrada/ y aquí, al momento:
   1) Silero (VAD) comprueba que hay voz de verdad (música o ruido se descartan sin gastar nada),
-  2) Whisper large-v3-turbo en la GRÁFICA (servicio jarvis-oido-whisper, 127.0.0.1:8790) la pasa a texto,
+  2) Whisper large-v3-turbo en la GRÁFICA (servicio jarvis-oido-whisper) la pasa a texto,
   3) se calculan las mismas pistas que en el entrenamiento (voz abierta, Jarvis hablando, «Hey Jarvis», huella…),
   4) el juez decide si iba para Jarvis.
 Apunta en ~/proyectos/oido/juez/directo.jsonl lo que decide y cuánto tardó desde que Tony calló; la app del PC lee
@@ -14,13 +14,14 @@ La grabación por minutos (sombra.py, noche.py) sigue igual: de ahí aprende el 
 """
 import json, os, sys, time, urllib.request, uuid, wave, io, re, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.expanduser("~/.local/share/jarvis-agentes")); import ia_api  # noqa: E402
 import numpy as np  # noqa: E402
 import juez, procesar  # noqa: E402
 
 BASE = os.path.expanduser("~/proyectos/oido")
 ENTRADA = f"{BASE}/directo/entrada"
 SALIDA = f"{BASE}/juez/directo.jsonl"
-WHISPER = "http://127.0.0.1:8790/inference"
+import puertos  # noqa: E402  (Whisper va por un archivo local, no por un puerto)
 SR = 16000
 CONTEXTO_S = 2.2      # el audio previo puede llevar el final de la frase anterior: se quita del texto
 ANTES_S = 60          # «lo dicho justo antes» (contexto del juez): frases de los últimos 60 s
@@ -29,7 +30,7 @@ DUDA_MIN, DUDA_MAX = 0.5, 0.9   # zona dudosa del juez local: la decide Sonnet (
 QUIEN = f"{BASE}/huellas/quien.json"          # clasificador «¿es la voz de Tony?» (entrenar_quien.py)
 HUELLAS_DIRECTO = f"{BASE}/huellas/directo.jsonl"
 VOZ_AJENA = 0.25      # 20/12: bajado de 0,4: en directo sus propias frases salen entre 0,29 y 0,71 (más bajas que en la validación)
-HAIKU = "claude-sonnet-5-5"  # el mismo modelo que el maestro (Tony: «juez de Sonnet… ese»)
+HAIKU = "claude-sonnet-5-6"  # el mismo modelo que el maestro (Tony: «juez de Sonnet… ese»)
 ENV = os.path.expanduser("~/.hermes/.env")
 
 
@@ -59,10 +60,7 @@ def haiku_decide(texto, antes, s):
               "output_config": {"effort": "low", "format": {"type": "json_schema", "schema": {
                   "type": "object", "additionalProperties": False, "required": ["motivo", "para_jarvis"],
                   "properties": {"motivo": {"type": "string"}, "para_jarvis": {"type": "boolean"}}}}}}
-    r = urllib.request.Request("https://api.anthropic.com/v1/messages", data=json.dumps(cuerpo).encode(), method="POST",
-                               headers={"content-type": "application/json", "x-api-key": _clave("ANTHROPIC_API_KEY"),
-                                        "anthropic-version": "2023-06-01"})
-    d = json.load(urllib.request.urlopen(r, timeout=8))
+    d = ia_api.llamar(cuerpo, 8)
     t = next(b["text"] for b in d["content"] if b.get("type") == "text")
     j = json.loads(t)
     return bool(j["para_jarvis"]), str(j.get("motivo", ""))[:200]
@@ -92,8 +90,7 @@ def whisper(audio):
     body = b"".join(f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode() for k, v in campos.items())
     body += (f"--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"f.wav\"\r\nContent-Type: audio/wav\r\n\r\n".encode()
              + buf.getvalue() + f"\r\n--{b}--\r\n".encode())
-    r = urllib.request.Request(WHISPER, data=body, headers={"Content-Type": f"multipart/form-data; boundary={b}"})
-    return json.load(urllib.request.urlopen(r, timeout=30)).get("text", "").strip()
+    return puertos.whisper(body, f"multipart/form-data; boundary={b}", 30).get("text", "").strip()
 
 
 class Situacion(juez.Linea):

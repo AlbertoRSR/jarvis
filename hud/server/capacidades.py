@@ -7,7 +7,8 @@ import ast, re, time
 from pathlib import Path
 
 H = Path.home()
-PLUGINS = H / ".hermes" / "plugins"
+_B = H / (".jarvis" if (H / ".jarvis/modo-claude").exists() else ".hermes")
+PLUGINS = _B / "plugins"
 SKILLS = H / ".hermes" / "skills"
 
 # Grupos de la pestaña: (título, complemento, nombre de la herramienta)

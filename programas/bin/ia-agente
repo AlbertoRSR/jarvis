@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""Un encargo suelto a un agente de programación, con el motor elegido (claude, codex o gemini). El encargo entra por stdin.
+
+  ia-agente [--carpeta D] [--motor M] [--permiso leer|editar|programas] [--esfuerzo E] [--red] [--add-dir X]… [--orden O]… [--plazo-min N]
+  ia-agente --cual          dice qué motor se usa
+"""
+import argparse, os, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.home() / ".local/share/jarvis-agentes"))
+import motores
+
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("--cual", action="store_true"); p.add_argument("--carpeta", default=os.getcwd()); p.add_argument("--motor")
+p.add_argument("--permiso", default="editar", choices=motores.PERMISOS); p.add_argument("--esfuerzo"); p.add_argument("--red", action="store_true")
+p.add_argument("--add-dir", action="append", default=[]); p.add_argument("--orden", action="append", default=[])
+p.add_argument("--plazo-min", type=int, default=60)
+a = p.parse_args()
+if a.cual:
+    print(motores.motor_por_defecto()); sys.exit(0)
+r = motores.turno(sys.stdin.read(), a.carpeta, motor=a.motor, permiso=a.permiso, esfuerzo=a.esfuerzo, carpetas=a.add_dir,
+                  ordenes=a.orden, red=a.red, plazo_s=a.plazo_min * 60)
+print(r["texto"])
+if not r["ok"]:
+    print(f"ERROR ({r['motor']}): {r['error']}", file=sys.stderr); sys.exit(1)

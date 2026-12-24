@@ -30,11 +30,12 @@ VOZ_HABLADO = HOME / "cache" / "voz_hablado"     # TODO lo hablado en cada llama
 # Vías del asistente: nombre -> condición SQL sobre la tabla sessions (s.).
 CANALES = {
     "Telegram": "s.source = 'telegram' AND s.session_key LIKE 'agent:main:telegram:dm:%'",
-    "voz": "s.source = 'api_server'",  # el servidor de API solo lo usa el puente de voz (PC y móvil)
+    "voz": "s.source = 'api_server' AND s.id NOT LIKE 'jarvis-hud-chat-%'",  # el servidor de API solo lo usa el puente (PC y móvil)
+    "chat de la app": "s.source = 'api_server' AND s.id LIKE 'jarvis-hud-chat-%'",  # chat escrito, cuando no hay voz
 }
 # Vías que también ven sus PROPIAS conversaciones anteriores (cada "Hey Jarvis" abre una nueva).
 # Telegram no: allí /new sirve para empezar limpio.
-CONTINUA_PROPIA = {"voz"}
+CONTINUA_PROPIA = {"voz", "chat de la app"}
 VOZ_ACTIVA_S = 240      # la voz cuenta como "activa" si hubo mensaje de voz en los últimos 4 min
 VENTANA_H = 24 * 7      # tope de seguridad: nunca más de 7 días atrás (lo normal: desde el último /new)
 MAX_MENSAJES = 60       # como mucho, los 60 últimos (además del presupuesto de caracteres)
