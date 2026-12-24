@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mantiene abierto el Claude Code oficial, con TU sesión y el canal oficial de Telegram, dentro de tmux. Lo usa jarvis-claude.service.
-#   jarvis-claude iniciar | parar | nuevo | ver       (ver: para salir sin cerrarlo, Ctrl+B y después D)
+#   jarvis-claude iniciar | parar | nuevo | ver | atascado       (ver: para salir sin cerrarlo, Ctrl+B y después D)
 export PATH="$HOME/.local/bin:$HOME/.bun/bin:/usr/local/bin:/usr/bin:/bin"
 # Con una clave de API en el entorno, Claude Code la usaría y la cobraría aparte: fuera. Aquí solo vale tu sesión.
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN
@@ -14,6 +14,8 @@ case "${1:-ver}" in
              systemd-run --user --collect --quiet --on-active=25 "$HOME/.local/bin/jarvis-claude" nuevo ya && echo "En unos 25 segundos empiezas una conversación limpia: despídete y deja apuntado en MEMORIA.md lo que tengas a medias."
              exit; fi
            rm -f "$MARCA"; "$0" parar; sleep 2; "$0" iniciar;;   # conversación limpia (lo hace un temporizador cada madrugada): su memoria son archivos
+  atascado) # 0 si está esperando una respuesta en su pantalla (las preguntas de la primera vez): mientras, no atiende Telegram
+           $TM capture-pane -p -t jarvis 2>/dev/null | grep -qiE '\(y/n\)|Enter to confirm|Esc to (cancel|exit)|Trust this folder|Do you trust|Press Enter to continue|Select login method';;
   ver)     exec $TM attach -t jarvis;;
   _bucle)
     cd "$CASA" || exit 1; FALLOS=0
@@ -24,5 +26,7 @@ case "${1:-ver}" in
       sleep 10
     done
     jarvis-telegram "Jarvis no consigue arrancar. En su ordenador, ejecuta: ./instalar.sh --comprobar";;
+  primera) # la primera vez, a la vista: contestas tú a lo que pregunte Claude Code, con las mismas opciones que usará Jarvis
+           cd "$CASA" && exec claude --channels plugin:telegram@claude-plugins-official --permission-mode auto --mcp-config "$HERMES_HOME/manos.json" --remote-control Jarvis -n Jarvis;;
   *) sed -n 2,3p "$0"; exit 1;;
 esac

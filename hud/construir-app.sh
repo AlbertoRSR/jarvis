@@ -6,6 +6,21 @@ cd "$(dirname "${BASH_SOURCE[0]}")/app"
 export PATH="$HOME/.local/bin:$PATH"
 vale() { command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ]; }
 if ! vale; then for d in "$HOME"/.hermes/tools/node-*/bin "$HOME"/.hermes/tools/node-*/*/bin; do [ -x "$d/node" ] && PATH="$d:$PATH"; done; fi
+if ! vale; then   # no lo tiene: la versión oficial, en tu carpeta y comprobada con su suma; sin permisos de administrador
+  N="$HOME/.local/share/jarvis-node"
+  if [ ! -x "$N/bin/node" ]; then
+    case "$(uname -m)" in x86_64) ARQ=x64;; aarch64|arm64) ARQ=arm64;; *) ARQ=;; esac
+    if [ -n "$ARQ" ]; then
+      echo "==> Descargo Node.js 22 (oficial, solo para tu usuario) / Downloading Node.js 22 (official, for your user only)"
+      B=https://nodejs.org/dist/latest-v22.x; D="$(mktemp -d)"
+      F="$(curl -fsSL "$B/SHASUMS256.txt" | tee "$D/sumas" | grep -oE "node-v[0-9.]+-linux-$ARQ\.tar\.gz" | head -1)"
+      curl -fL --progress-bar -o "$D/$F" "$B/$F"
+      (cd "$D" && grep " $F\$" sumas | sha256sum -c --quiet -) || { rm -rf "$D"; echo "La descarga de Node.js no es correcta; repite / bad Node.js download, try again"; exit 1; }
+      rm -rf "$N"; mkdir -p "$N"; tar -xzf "$D/$F" -C "$N" --strip-components=1; rm -rf "$D"
+    fi
+  fi
+  PATH="$N/bin:$PATH"
+fi
 vale || { echo "Hace falta Node.js 20 o más nuevo / Node.js 20 or newer is needed: https://nodejs.org/en/download"; exit 1; }
 echo "==> 1/3 Piezas de la app"; npm install --no-audit --no-fund --loglevel=error
 M=assets/vosk-model-small-es-0.42.tar.gz

@@ -113,7 +113,7 @@ Si pides algo que hay que montar, te hace unas preguntas, te cuenta el plan y qu
 Al final, el instalador te ofrece un **Programador**: un agente que cuida de tu Jarvis. Le cuentas con tus palabras qué falla o qué te gustaría («por las mañanas no me avisa», «quiero que me hables de usted»). Mira qué pasa, te lo explica, espera tu sí, guarda una copia, lo cambia y lo comprueba. Apunta cada cambio con cómo deshacerlo. Sus instrucciones le prohíben abrir tus claves, usar `sudo`, pagar o publicar nada sin tu permiso.
 
 - **A través de Jarvis:** «dile al programador que…».
-- **Directamente:** en el servidor, escribe `jarvis-programador`. Con Claude Code y una suscripción, mientras lo tengas abierto también puedes seguir la conversación desde la app de Claude o desde claude.ai/code ([Remote Control](https://code.claude.com/docs/en/remote-control)).
+- **En la app de Claude (lo más cómodo):** con Claude Code y una suscripción, el Programador se queda siempre abierto. En la app del móvil o del ordenador, entra en **Code** y busca «Programador»; también está en claude.ai/code. Vuelve solo si el servidor se reinicia ([Remote Control](https://code.claude.com/docs/en/remote-control)).
 
 Necesita uno de los motores del punto 10; sin ninguno, el instalador no lo ofrece. Si dijiste que no, díselo a Jarvis cuando quieras: «crea el programador».
 
@@ -176,6 +176,8 @@ Lo primero: `cd ~/jarvis && ./instalar.sh --comprobar`. Dice en claro qué va y 
 |---|---|
 | «No me ha llegado el número» al conectar Telegram | Abre el bot que acabas de crear, pulsa «Iniciar» y escribe el número tal cual |
 | Jarvis no contesta | `--comprobar`. Suele ser falta de saldo, una clave mal copiada o el límite de tu suscripción |
+| Con suscripción de Claude, te saludó pero no contesta | Claude Code espera una respuesta en su pantalla. En el servidor: `jarvis-claude ver`, contesta que sí y sal con Ctrl+B y después D |
+| La app de Windows dice «Permission denied (publickey)» | Tu servidor solo admite llave. El instalador te enseña una línea que empieza por `ssh-ed25519`: que quien administra el servidor la añada a `~/.ssh/authorized_keys` de tu usuario |
 | Deja de contestar al cerrar la sesión | Falta un permiso del administrador: `sudo loginctl enable-linger TU_USUARIO` |
 | No hace caso a un cambio en sus instrucciones | Mándale `/new` por Telegram. Con suscripción de Claude: `jarvis-claude nuevo` |
 | La app dice que no hay conexión | ¿Está encendido el servidor? En PowerShell, `ssh usuario@servidor` tiene que entrar sin pedir contraseña |

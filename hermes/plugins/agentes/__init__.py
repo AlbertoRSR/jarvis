@@ -19,8 +19,8 @@ SCHEMA = {
     "parameters": {
         "type": "object",
         "properties": {
-            "accion": {"type": "string", "enum": ["listar", "crear", "cambiar", "enviar", "leer", "parar", "horario", "motor", "programador"],
-                       "description": "motor: elige la empresa por defecto para agentes, taller y periódico. programador: crea el agente que mantiene a Jarvis (arregla fallos, cambia su configuración, le añade funciones)."},
+            "accion": {"type": "string", "enum": ["listar", "crear", "cambiar", "enviar", "leer", "parar", "horario", "motor", "programador", "encender"],
+                       "description": "motor: elige la empresa por defecto para agentes, taller y periódico. programador: crea el agente que mantiene a Jarvis (arregla fallos, cambia su configuración, le añade funciones). encender: deja un agente siempre abierto como chat en la app de Claude (Claude Code con suscripción); parar lo cierra. El programador ya nace encendido."},
             "nombre": {"type": "string", "description": "Nombre corto en minúsculas y guiones, p. ej. «facturas»."},
             "para": {"type": "string", "description": "crear: de qué se encarga, con las palabras y los datos del caso."},
             "instrucciones": {"type": "string", "description": "crear: reglas de ese trabajo (se añaden a las generales). cambiar: el AGENTS.md entero nuevo."},
@@ -49,6 +49,7 @@ def agentes(args=None, **_kw):
         return json.dumps({"motor_por_defecto": a["motor"], "instalado": bool(motores.programa(a["motor"]))}, ensure_ascii=False)
     orden, entrada, espera = [sys.executable, str(PROG), str(ac)], None, 60
     if ac == "programador":
+        espera = 150
         if a.get("motor"): orden.append(f"--motor={a['motor']}")
     elif ac != "listar":
         if not n or n.startswith("-"): return "ERROR: falta el nombre del agente"
@@ -60,12 +61,13 @@ def agentes(args=None, **_kw):
         for o in a.get("ordenes") or []: orden.append(f"--orden={o}")
         for d in a.get("carpetas") or []: orden.append(f"--carpeta-extra={d}")
         if a.get("instrucciones"): orden.append("--instrucciones=-"); entrada = str(a["instrucciones"])
+    elif ac == "encender": espera = 150
     elif ac == "enviar":
         s = max(0, min(int(a["esperar_s"] if a.get("esperar_s") is not None else 45), 90)); espera = s + 120
         orden += [f"--esperar={s}", "--", str(a.get("mensaje") or "")]
     elif ac == "horario":
         orden += ["--", str(a.get("cuando") or ""), str(a.get("mensaje") or "")]
-    elif ac not in ("listar", "leer", "parar", "programador"):
+    elif ac not in ("listar", "leer", "parar", "programador", "encender"):
         return "ERROR: acción desconocida"
     try:
         p = subprocess.run(orden, input=entrada, capture_output=True, text=True, timeout=espera)

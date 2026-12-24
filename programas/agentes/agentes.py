@@ -12,6 +12,7 @@ Los crea y los lleva Jarvis (herramienta `agentes`), pero también se pueden usa
   agentes.py horario <nombre> "*-*-* 21:00:00" "mensaje" le manda ese mensaje solo a esa hora (formato OnCalendar de systemd)
   agentes.py horario <nombre> quitar
   agentes.py abrir   <nombre>                            hablar con él directamente en esta terminal (o: jarvis-programador)
+  agentes.py encender <nombre>                           lo deja siempre abierto como un chat en la app de Claude (con Claude Code y suscripción); «parar» lo cierra
   agentes.py programador                                 crea el agente que mantiene a Jarvis (plantillas/programador)
 
 Carpeta de cada agente: ~/proyectos/agentes/<nombre>/
@@ -107,6 +108,28 @@ def trabajando(n):
             return True
 
 
+def tmux(n, *a):
+    """Cada chat encendido tiene su propio servidor de tmux: cerrar uno no toca a los demás."""
+    return subprocess.run(["tmux", "-L", f"jarvis-chat-{n}", *a], capture_output=True, text=True)
+
+
+def encendido(n):
+    try: return tmux(n, "has-session", "-t", "chat").returncode == 0
+    except OSError: return False   # no hay tmux
+
+
+def pantalla(n):
+    return tmux(n, "capture-pane", "-p", "-t", "chat").stdout
+
+
+def preguntando(n):
+    return bool(re.search(r"\(y/n\)|enter to confirm|esc to cancel", pantalla(n), re.I))
+
+
+def ocupado(n):
+    return bool(re.search(r"esc to interrupt", pantalla(n), re.I)) if encendido(n) else trabajando(n)
+
+
 def respuestas(n):
     return sorted((RAIZ / n / ".agente" / "respuestas").glob("*.json"))
 
@@ -168,11 +191,85 @@ def programador(a):
     (c / "AGENTS.md").write_text(f.read_text().replace("{dueno}", dueno).replace("{modo}", modo))
     (c / "CAMBIOS.md").write_text("# Registro de cambios\n\nFecha · qué · por qué · cómo deshacerlo\n")
     (c / "CONOCIMIENTO.md").write_text("# Lo aprendido\n\n(crece con el uso: cómo es este Jarvis, qué ha fallado y por qué, qué no hay que repetir)\n")
-    return {**r, "hablar": "Díselo a Jarvis («dile al programador que…») o, en el servidor, escribe: jarvis-programador"}
+    try: app = encender(argparse.Namespace(nombre=n)); app = app.get("donde") or app["aviso"]
+    except SystemExit as e: app = f"No sale en la app de Claude: {str(e).removeprefix('ERROR: ')}"
+    return {**r, "app": app, "hablar": "También a través de Jarvis («dile al programador que…») o, en el servidor, con: jarvis-programador"}
+
+
+def encender(a):
+    """Un chat siempre abierto, dentro de tmux y como servicio: sale en la app de Claude y en claude.ai/code, y vuelve solo al reiniciar."""
+    import shutil
+    c, f = ficha(a.nombre); n = a.nombre
+    if f["motor"] != "claude": raise SystemExit("ERROR: solo los agentes con Claude Code salen en la app de Claude. Este se usa a través de Jarvis")
+    exe = motores.programa("claude")
+    if not exe or not shutil.which("tmux"): raise SystemExit("ERROR: hacen falta Claude Code y tmux")
+    try: e = json.loads(subprocess.run([exe, "auth", "status"], capture_output=True, text=True, timeout=60, env=motores.entorno("claude")).stdout)
+    except (ValueError, subprocess.TimeoutExpired): e = {}
+    if not e.get("loggedIn") or e.get("authMethod") != "claude.ai": raise SystemExit("ERROR: para verlo en la app hay que haber entrado en Claude Code con una suscripción: claude auth login")
+    if encendido(n): return {"encendido": n, "donde": _donde(n)}
+    if trabajando(n): raise SystemExit(f"ERROR: «{n}» está trabajando. Espera a que acabe")
+    if f.pop("pausa", None): guarda(c / ".agente" / "ficha.json", f)
+    yo = f'"{sys.executable}" "{Path(__file__).resolve()}"'; aj = c / ".claude" / "settings.local.json"; x = lee(aj)
+    x.setdefault("hooks", {})["Stop"] = [{"hooks": [{"type": "command", "command": f"{yo} _fin {n}"}]}]; guarda(aj, x)   # al acabar cada turno, recoge la respuesta si la esperaba Jarvis
+    u = f"{unidad(n)}-chat.service"; UNIDADES.mkdir(parents=True, exist_ok=True)
+    amb = "".join(f'Environment="{v}={os.environ[v]}"\n' for v in ("HERMES_HOME", "JARVIS_AGENTES") if os.environ.get(v))
+    (UNIDADES / u).write_text(f"[Unit]\nDescription=Chat «{n}» (Claude Code, visible en la app de Claude)\n\n[Service]\nType=forking\n{amb}MemoryMax=3G\n"
+                              f"ExecStart={shutil.which('tmux')} -L jarvis-chat-{n} new-session -d -s chat -x 180 -y 50 {yo} _chat {n}\n"
+                              f"ExecStop={shutil.which('tmux')} -L jarvis-chat-{n} kill-server\nRestart=on-failure\nRestartSec=30\n\n[Install]\nWantedBy=default.target\n")
+    subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+    p = subprocess.run(["systemctl", "--user", "enable", "--now", u], capture_output=True, text=True)
+    if p.returncode: raise SystemExit(f"ERROR: no se ha podido encender: {p.stderr.strip()[:300]}")
+    # Las dos preguntas de la primera vez: fiarse de esta carpeta (la acaba de crear este programa) y activar Remote Control (es lo que se ha pedido).
+    fin = time.time() + 45; listo = 0
+    while time.time() < fin and listo < 3:
+        time.sleep(1.5); s = pantalla(n)
+        if re.search(r"Enable Remote Control\?", s): tmux(n, "send-keys", "-t", "chat", "y", "Enter")
+        elif re.search(r"trust this folder", s, re.I) and str(c.resolve()) in s.replace("\n", ""):   # solo si pregunta por ESTA carpeta
+            tmux(n, "send-keys", "-t", "chat", "Enter" if re.search(r"[❯>]\s*(?:\d\.\s*)?Yes, I trust", s) else "Down")
+        elif re.search(r"shift\+tab|\? for shortcuts|/remote-control|/rc\b", s, re.I): listo += 1
+        else: listo = 0
+    if listo < 3: return {"encendido": n, "aviso": "Está abierto, pero espera algo en su pantalla: " + " ".join(s.split())[-300:]}
+    return {"encendido": n, "donde": _donde(n)}
+
+
+def _donde(n):
+    return f"En la app de Claude (móvil u ordenador), en Code, o en https://claude.ai/code, con la misma cuenta: se llama «{n.capitalize()}»."
+
+
+def _chat(a):
+    """Dentro de tmux: mantiene abierta la conversación."""
+    fallos = 0
+    while fallos < 5:
+        t0 = time.time(); subprocess.run([sys.executable, str(Path(__file__).resolve()), "abrir", a.nombre], env={**os.environ, "JARVIS_CHAT": "1"})
+        fallos = fallos + 1 if time.time() - t0 < 60 else 0; time.sleep(10)
+    raise SystemExit(1)
+
+
+def _fin(a):
+    """Gancho Stop de Claude Code: guarda la conversación actual y, si el turno era un encargo de Jarvis, su respuesta."""
+    try: e = json.load(sys.stdin)
+    except ValueError: e = {}
+    c, f = ficha(a.nombre); d = c / ".agente"
+    if e.get("session_id") and encendido(a.nombre) and f.get("sesion") != e["session_id"]: f["sesion"] = e["session_id"]; guarda(d / "ficha.json", f)   # tras un /clear cambia
+    p = lee(d / "en-chat.json")
+    if not p: raise SystemExit(0)
+    texto = e.get("last_assistant_message") or ""
+    if not texto:
+        try:
+            for l in Path(e.get("transcript_path") or "").read_text().splitlines():
+                m = json.loads(l)
+                if m.get("type") == "assistant": texto = "\n".join(b["text"] for b in m["message"]["content"] if b.get("type") == "text") or texto
+        except (OSError, ValueError, KeyError, TypeError): pass
+    (d / "en-chat.json").unlink(missing_ok=True)
+    guarda(d / "respuestas" / f"{p['id']}.json", {"mensaje": p["mensaje"], "respuesta": texto, "error": "", "motor": "claude", "inicio": p["pedido"], "fin": ahora()})
+    if not (d / f"{p['id']}.esperando").exists() and AVISAR.exists():
+        subprocess.run([str(AVISAR), f"🤖 «{a.nombre}» ha terminado:\n\n{texto[:3000]}"], capture_output=True, timeout=60)
+    raise SystemExit(0)
 
 
 def abrir(a):
     """La misma conversación, en directo. Con Claude Code y suscripción, además sale en la app de Claude (Remote Control)."""
+    if not os.environ.get("JARVIS_CHAT") and encendido(a.nombre): os.execvp("tmux", ["tmux", "-L", f"jarvis-chat-{a.nombre}", "attach", "-t", "chat"])
     c, f = ficha(a.nombre); m = f["motor"]; exe = motores.programa(m)
     if not exe: raise SystemExit(f"ERROR: {motores.NOMBRES[m]} no está instalado")
     cerrojo = open(c / ".agente" / "turno.lock", "w")
@@ -181,7 +278,8 @@ def abrir(a):
     os.set_inheritable(cerrojo.fileno(), True)
     s = f.get("sesion")
     if m == "claude":
-        if not s:
+        proyectos = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+        if not s or not any(proyectos.glob(f"*/{s}.jsonl")):   # sin conversación guardada (se cerró antes del primer mensaje) no hay nada que retomar
             import uuid
             s = str(uuid.uuid4()); f["sesion"] = s; guarda(c / ".agente" / "ficha.json", f); o = ["--session-id", s]
         else: o = ["--resume", s]
@@ -210,7 +308,7 @@ def listar(_a):
     for n in nombres():
         f = lee(RAIZ / n / ".agente" / "ficha.json"); r = respuestas(n); u = lee(r[-1]) if r else {}
         out.append({"nombre": n, "para": f.get("para", "")[:200], "motor": f.get("motor"), "permiso": f.get("permiso"),
-                    "estado": "trabajando" if trabajando(n) else ("en pausa" if f.get("pausa") else "libre"),
+                    "en_la_app": encendido(n), "estado": "trabajando" if ocupado(n) else ("en pausa" if f.get("pausa") else "libre"),
                     "horario": f.get("horario") or "", "ultima_respuesta": (u.get("respuesta") or u.get("error") or "")[:300], "cuando": u.get("fin", "")})
     return {"agentes": out, "motores_instalados": motores.instalados(), "motor_por_defecto": motores.motor_por_defecto()}
 
@@ -218,8 +316,8 @@ def listar(_a):
 def enviar(a):
     c, f = ficha(a.nombre)
     if not (a.mensaje or "").strip(): raise SystemExit("ERROR: falta el mensaje")
-    if trabajando(a.nombre): raise SystemExit(f"ERROR: «{a.nombre}» está trabajando en lo anterior. Espera a que acabe o páralo")
-    activos = [n for n in nombres() if trabajando(n)]
+    if ocupado(a.nombre): raise SystemExit(f"ERROR: «{a.nombre}» está trabajando en lo anterior. Espera a que acabe o páralo")
+    activos = [n for n in nombres() if ocupado(n)]
     if len(activos) >= MAX_A_LA_VEZ: raise SystemExit(f"ERROR: ya hay {len(activos)} agentes trabajando ({', '.join(activos)}). Espera a que termine uno")
     if not motores.programa(f["motor"]): raise SystemExit(f"ERROR: {motores.NOMBRES[f['motor']]} no está instalado en el servidor")
     puede, por = motores.permiso_de_limite(f["motor"])
@@ -228,6 +326,18 @@ def enviar(a):
     i = time.strftime("%Y%m%d-%H%M%S"); res = c / ".agente" / "respuestas" / f"{i}.json"
     guarda(c / ".agente" / "encargos" / f"{i}.json", {"mensaje": a.mensaje, "pedido": ahora()})
     marca = c / ".agente" / f"{i}.esperando"; marca.touch()   # mientras esté, quien ha preguntado sigue escuchando: no hace falta avisar
+    if encendido(a.nombre) and not preguntando(a.nombre):   # recién encendido o volviendo de una caída: se espera a que esté listo
+        t = time.time() + 40
+        while time.time() < t and not re.search(r"shift\+tab|\? for shortcuts", pantalla(a.nombre), re.I): time.sleep(1)
+        if not re.search(r"shift\+tab|\? for shortcuts", pantalla(a.nombre), re.I):
+            marca.unlink(missing_ok=True); raise SystemExit(f"ERROR: el chat «{a.nombre}» no está respondiendo; prueba a pararlo y encenderlo")
+    if encendido(a.nombre) and preguntando(a.nombre):
+        marca.unlink(missing_ok=True); raise SystemExit(f"ERROR: el chat «{a.nombre}» espera una respuesta de la persona en su pantalla (app de Claude): que la conteste ahí primero")
+    if encendido(a.nombre):   # su chat está abierto: se le escribe ahí mismo, y quien mire la app lo ve
+        guarda(c / ".agente" / "en-chat.json", {"id": i, "mensaje": a.mensaje, "pedido": ahora()})
+        subprocess.run(["tmux", "-L", f"jarvis-chat-{a.nombre}", "load-buffer", "-"], input="[De parte de Jarvis] " + a.mensaje.strip(), text=True, capture_output=True)
+        tmux(a.nombre, "paste-buffer", "-p", "-d", "-t", "chat"); time.sleep(1); tmux(a.nombre, "send-keys", "-t", "chat", "Enter")
+        return _espera(a, res, marca)
     subprocess.run(["systemctl", "--user", "reset-failed", unidad(a.nombre)], capture_output=True)
     base = ["systemd-run", "--user", "--quiet", "--collect", f"--unit={unidad(a.nombre)}", "-p", "MemoryMax=3G", "-p", "Nice=10"]
     for v in ("HERMES_HOME", "JARVIS_AGENTES"):
@@ -235,6 +345,10 @@ def enviar(a):
     p = subprocess.run(base + [sys.executable, str(Path(__file__).resolve()), "_turno", a.nombre, i], capture_output=True, text=True)
     if p.returncode:
         marca.unlink(missing_ok=True); raise SystemExit(f"ERROR: no he podido ponerlo a trabajar: {p.stderr.strip()[:300]}")
+    return _espera(a, res, marca)
+
+
+def _espera(a, res, marca):
     fin = time.time() + max(0, min(a.esperar, 600))
     while time.time() < fin and not res.exists(): time.sleep(0.5)
     marca.unlink(missing_ok=True)
@@ -265,13 +379,17 @@ def _turno(a):
 
 def leer(a):
     ficha(a.nombre)
-    return {"agente": a.nombre, "estado": "trabajando" if trabajando(a.nombre) else "libre",
+    return {"agente": a.nombre, "estado": "trabajando" if ocupado(a.nombre) else "libre",
             "respuestas": [lee(p) for p in respuestas(a.nombre)[-max(1, min(a.n, 5)):]]}
 
 
 def parar(a):
-    c, f = ficha(a.nombre); estaba = trabajando(a.nombre)
+    c, f = ficha(a.nombre); estaba = ocupado(a.nombre)
+    if (UNIDADES / f"{unidad(a.nombre)}-chat.service").exists(): subprocess.run(["systemctl", "--user", "disable", "--now", f"{unidad(a.nombre)}-chat.service"], capture_output=True, timeout=60)
+    (c / ".agente" / "en-chat.json").unlink(missing_ok=True)
     subprocess.run(["systemctl", "--user", "stop", unidad(a.nombre)], capture_output=True, timeout=60)
+    fin = time.time() + 15
+    while trabajando(a.nombre) and time.time() < fin: time.sleep(0.3)   # tarda un instante en cerrarse del todo
     f["pausa"] = ahora(); guarda(c / ".agente" / "ficha.json", f)
     if f.get("horario"): subprocess.run(["systemctl", "--user", "stop", f"{unidad(a.nombre)}-horario.timer"], capture_output=True)
     return {"parado": a.nombre, "estaba_trabajando": estaba, "detalle": "Su carpeta y su memoria siguen ahí."
@@ -314,7 +432,7 @@ def main():
     q = s.add_parser("leer"); q.add_argument("nombre"); q.add_argument("--n", type=int, default=2)
     q = s.add_parser("parar"); q.add_argument("nombre")
     q = s.add_parser("horario"); q.add_argument("nombre"); q.add_argument("cuando"); q.add_argument("mensaje", nargs="?")
-    q = s.add_parser("abrir"); q.add_argument("nombre")
+    for n in ("abrir", "encender", "_chat", "_fin"): q = s.add_parser(n); q.add_argument("nombre")
     q = s.add_parser("programador"); q.add_argument("--motor")
     q = s.add_parser("_turno"); q.add_argument("nombre"); q.add_argument("id")
     a = p.parse_args()

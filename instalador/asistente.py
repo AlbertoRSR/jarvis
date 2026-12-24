@@ -452,13 +452,16 @@ def programador(cfg):
     m = cfg.get("motor", "no"); prog = CASA / ".local/share/jarvis-agentes/agentes.py"
     if m == "no" or not shutil.which(MOTOR[m][1]) or PRUEBA or (CASA / "proyectos/agentes/programador").exists(): return
     di(); di(t("  Una última cosa: puedes tener un «Programador», un chat que mantiene a Jarvis. Le cuentas en tus palabras qué falla o qué te\n"
-               "  gustaría, te explica lo que va a hacer y lo hace cuando le digas que sí. Usa tu cuenta de " + MOTOR[m][0] + ".",
+               "  gustaría, te explica lo que va a hacer y lo hace cuando le digas que sí. Usa tu cuenta de " + MOTOR[m][0] + "." + ("\n  Se queda siempre abierto y lo tienes en la app de Claude, como un chat más (activa Remote Control)." if m == "claude" else ""),
                "  One last thing: you can have a \"Programmer\", a chat that looks after Jarvis. Tell it in your own words what's wrong or what you'd\n"
-               "  like; it explains what it will do and does it once you say yes. It uses your " + MOTOR[m][0] + " account."))
+               "  like; it explains what it will do and does it once you say yes. It uses your " + MOTOR[m][0] + " account." + ("\n  It stays open and you'll find it in the Claude app, like any other chat (this turns on Remote Control)." if m == "claude" else "")))
     if not si_no("programador", t("¿Lo creo?", "Create it?")): return
-    c, s = salida(sys.executable, prog, "programador")
+    c, s = salida(sys.executable, prog, "programador", plazo=180)
     if c: ojo(s.splitlines()[-1] if s else "?")
-    else: bien(t("Creado. Háblale a través de Jarvis («dile al programador que…») o escribiendo aquí: jarvis-programador", "Created. Talk to it through Jarvis (\"tell the programmer to…\") or by typing here: jarvis-programador"))
+    else:
+        try: app = json.loads(s).get("app", "")
+        except ValueError: app = ""
+        bien(t("Creado. ", "Created. ") + app); di(t("  También a través de Jarvis: «dile al programador que…»", "  Also through Jarvis: \"tell the programmer to…\""))
 
 
 def copiar_piezas(cfg):
@@ -638,9 +641,22 @@ def comprobar_claude(cfg, encendido=True):
         if p.returncode == 0 and re.search("listo|ready", p.stdout, re.I): bien(t("Jarvis piensa y contesta", "Jarvis thinks and answers"))
         else: ok = False; mal((p.stdout + p.stderr).strip()[-300:])
     if encendido:
-        if salida("tmux", "-L", "jarvis", "has-session", "-t", "jarvis")[0] == 0: bien(t("Está encendido", "It's running"))
+        J = str(CASA / ".local/bin/jarvis-claude"); atascado = False
+        for _ in range(8):   # las preguntas tardan unos segundos en salir
+            time.sleep(2); atascado = salida(J, "atascado")[0] == 0
+            if atascado: break
+        if atascado: ok = False; mal(t("Está esperando una respuesta en su pantalla y por eso no contesta. Escribe  jarvis-claude ver , contesta que sí y sal con Ctrl+B y después D", "It's waiting for an answer on its screen, so it can't reply. Type  jarvis-claude ver , answer yes and leave with Ctrl+B, then D"))
+        elif salida("tmux", "-L", "jarvis", "has-session", "-t", "jarvis")[0] == 0: bien(t("Está encendido", "It's running"))
         else: ok = False; mal(t("No está encendido: systemctl --user start jarvis-claude.service", "It's not running: systemctl --user start jarvis-claude.service"))
     return ok
+
+
+def primera_vez():
+    """Claude Code pregunta cosas la primera vez. Sin contestarlas, Jarvis se queda parado en una pantalla que nadie ve."""
+    if not PRUEBA and not (HC / "preguntas-hechas").exists() and RESP is None:
+        di(t("  Voy a abrir Claude Code una vez, porque la primera vez hace preguntas: si te fías de la carpeta de Jarvis, si activas Remote Control… Contesta que sí a todas («Yes» o «y»). Cuando veas el cuadro para escribir, escribe /exit.",
+             "  I'll open Claude Code once, because it asks a few questions the first time: whether you trust Jarvis' folder, whether to enable Remote Control… Answer yes to all of them (\"Yes\" or \"y\"). When you see the text box, type /exit.")); pregunta("abrir", t("Pulsa Intro", "Press Enter"))
+        salida("systemctl", "--user", "stop", "jarvis-claude.service"); subprocess.run([str(CASA / ".local/bin/jarvis-claude"), "primera"], cwd=CASA_CLAUDE, env=limpio()); (HC / "preguntas-hechas").touch()
 
 
 def instalar_claude(antes, systemd):
@@ -653,10 +669,7 @@ def instalar_claude(antes, systemd):
     copiar_claude(cfg)
     if cfg["periodico"] and periodico() and systemd: orden("systemctl", "--user", "enable", "--now", "periodico.timer")
     titulo(9, t("Arrancar", "Start"))
-    if not PRUEBA and not (HC / "confianza").exists() and RESP is None:
-        di(t("  Voy a abrir Claude Code una vez para que le digas que te fías de la carpeta de Jarvis. Cuando pregunte, elige «Yes». Después escribe /exit.",
-             "  I'll open Claude Code once so you can tell it you trust Jarvis' folder. When it asks, choose \"Yes\". Then type /exit.")); pregunta("abrir", t("Pulsa Intro", "Press Enter"))
-        subprocess.run(["claude"], cwd=CASA_CLAUDE, env=limpio()); (HC / "confianza").touch()
+    primera_vez()
     enc = systemd and si_no("arrancar", t("¿Lo arranco ahora y lo dejo para que arranque solo?", "Start it now and have it start by itself?"))
     if enc:
         orden("systemctl", "--user", "enable", "--now", "jarvis-claude.service", "jarvis-claude-nuevo.timer")
@@ -738,9 +751,17 @@ def main():
     if a.actualizar:
         if not antes: salir(t("Todavía no está instalado: ejecuta ./instalar.sh", "Not installed yet: run ./instalar.sh"))
         titulo("", t("Actualizar Jarvis", "Update Jarvis"))
-        if (REPO / ".git").exists() and orden("git", "-C", REPO, "pull", "--ff-only"): salir(t("No he podido descargar la versión nueva (¿has cambiado archivos en esta carpeta?).", "Couldn't download the new version (did you change files in this folder?)."))
+        if (REPO / ".git").exists() and not os.environ.get("JARVIS_YA_BAJADO"):
+            if orden("git", "-C", REPO, "pull", "--ff-only"): salir(t("No he podido descargar la versión nueva (¿has cambiado archivos en esta carpeta?).", "Couldn't download the new version (did you change files in this folder?)."))
+            if not PRUEBA: os.execve(sys.executable, [sys.executable, str(REPO / "instalador/asistente.py"), *sys.argv[1:]], {**os.environ, "JARVIS_YA_BAJADO": "1"})   # sigue ya con el instalador nuevo
         if MODO == "claude":
-            copiar_claude(antes); orden("systemctl", "--user", "restart", "jarvis-claude.service", ver=False); comprobar_claude(antes); return
+            copiar_claude(antes); primera_vez(); orden("systemctl", "--user", "restart", "jarvis-claude.service", ver=False); comprobar_claude(antes)
+            if (CASA / "proyectos/agentes/programador").exists():   # los de antes no salían en la app de Claude
+                c, x = salida(sys.executable, CASA / ".local/share/jarvis-agentes/agentes.py", "encender", "programador", plazo=180)
+                try: d = json.loads(x); (bien if d.get("donde") else ojo)(t("Programador. ", "Programmer. ") + (d.get("donde") or d.get("aviso", "")))
+                except ValueError: ojo(x[-300:])
+            else: programador({**antes, "motor": "claude"})
+            return
         copiar_piezas(antes); reiniciar_hermes(); comprobar(antes); return
     di(color("1;36", "J A R V I S")); di(t("Te guío paso a paso. Puedes parar cuando quieras (Ctrl+C) y repetirlo: no se pierde nada.", "I'll guide you step by step. You can stop any time (Ctrl+C) and run it again: nothing is lost."))
     if PRUEBA: ojo(t("Modo de prueba: no se instala ni se guarda nada.", "Dry run: nothing is installed or saved."))

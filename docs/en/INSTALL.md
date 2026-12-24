@@ -116,7 +116,7 @@ If you ask for something that has to be built, he asks a few questions, tells yo
 At the end, the installer offers you a **Programmer**: an agent that looks after your Jarvis. Tell it in your own words what's wrong or what you'd like ("he doesn't remind me in the mornings", "I'd like shorter answers"). It looks into it, explains, waits for your yes, makes a copy, changes it and checks it. It writes down every change and how to undo it. Its instructions forbid it to open your keys, use `sudo`, pay or publish anything without your permission.
 
 - **Through Jarvis:** "tell the programmer to…".
-- **Directly:** on the server, type `jarvis-programador`. With Claude Code and a subscription, while it's open you can also follow the conversation from the Claude app or claude.ai/code ([Remote Control](https://code.claude.com/docs/en/remote-control)).
+- **In the Claude app (easiest):** with Claude Code and a subscription, the Programmer is always open. In the phone or desktop app, open **Code** and look for "Programador"; it is also at claude.ai/code. It comes back by itself if the server restarts ([Remote Control](https://code.claude.com/docs/en/remote-control)).
 
 It needs one of the engines in section 10; without one, the installer doesn't offer it. If you said no, just tell Jarvis whenever you like: "create the programmer".
 
@@ -179,6 +179,8 @@ First: `cd ~/jarvis && ./instalar.sh --comprobar`. It tells you plainly what wor
 |---|---|
 | "I didn't get the number" when connecting Telegram | Open the bot you just created, press "Start" and type the number exactly |
 | Jarvis doesn't answer | `--comprobar`. Usually it's no credit, a badly copied key or your subscription's limit |
+| With a Claude subscription, he greeted you but doesn't answer | Claude Code is waiting for an answer on its screen. On the server: `jarvis-claude ver`, answer yes and leave with Ctrl+B, then D |
+| The Windows app says "Permission denied (publickey)" | Your server only accepts keys. The installer shows a line starting with `ssh-ed25519`: ask the server's administrator to add it to `~/.ssh/authorized_keys` for your user |
 | He stops answering when you log out | An administrator permission is missing: `sudo loginctl enable-linger YOUR_USER` |
 | He ignores a change in his instructions | Send `/new` on Telegram. With a Claude subscription: `jarvis-claude nuevo` |
 | The app says there's no connection | Is the server on? In PowerShell, `ssh user@server` must get in without asking for a password |

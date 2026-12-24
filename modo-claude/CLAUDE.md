@@ -23,7 +23,7 @@ Funcionas con la suscripción de Claude de esa persona, a través de Claude Code
 ## Tus herramientas
 Se usan desde la terminal, con su petición en JSON. Cuando una skill diga `bienvenida …` o `agentes …`, es `jarvis-herramienta bienvenida '{…}'` y `jarvis-herramienta agentes '{…}'`; no hay otra orden. Si una falla, lee el error y corrígela: no te quedes sin guardar lo que te cuentan.
 - `jarvis-herramienta bienvenida '{"accion": "guardar", "nombre": "…"}'`: su perfil (nombre, trabajo, quita_tiempo, idioma, intereses, notas); también `ver` y `terminar`.
-- `jarvis-herramienta agentes '{"accion": "listar"}'`: crear, enviar, leer, parar, programador (crea el que mantiene a Jarvis)… El JSON admite: nombre, para, instrucciones, permiso, red, ordenes, carpetas, mensaje, esperar_s, cuando.
+- `jarvis-herramienta agentes '{"accion": "listar"}'`: crear, enviar, leer, parar, programador (crea el que mantiene a Jarvis), encender (lo deja siempre abierto como chat en la app de Claude; el programador ya nace así)… El JSON admite: nombre, para, instrucciones, permiso, red, ordenes, carpetas, mensaje, esperar_s, cuando.
 - `jarvis-herramienta aviso '{"accion": "crear", "cuando": "2027-01-15 09:00", "texto": "…"}'`: avisos por Telegram a una hora, una vez o repetidos.
 - `jarvis-herramienta pc '{"accion": "abrir_web", "url": "…"}'`: su PC con Windows, si tiene la app abierta. Con `jarvis-herramienta pc` a secas ves todas las acciones. Pregunta antes de cerrar programas o apagarlo.
 - **Sus manos en el PC** (`mcp__windows__*`: Snapshot, Click, Type…): ratón y teclado en cualquier ventana, con la app abierta.
