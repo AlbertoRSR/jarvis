@@ -728,6 +728,7 @@ def main():
         di("1. Español   2. English"); IDIOMA = "en" if pregunta("idioma", "Idioma / Language", "1") in ("2", "en") else "es"
     MODO = antes.get("modo", "api")
     if a.desinstalar: return desinstalar()
+    if a.comprobar and not antes: salir(t("Todavía no está instalado: ejecuta ./instalar.sh", "Not installed yet: run ./instalar.sh"))
     if a.comprobar: return sys.exit(0 if (comprobar_claude if MODO == "claude" else comprobar)(antes) else 1)
     if a.actualizar:
         if not antes: salir(t("Todavía no está instalado: ejecuta ./instalar.sh", "Not installed yet: run ./instalar.sh"))
