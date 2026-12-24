@@ -346,6 +346,7 @@ Electron 33 para Windows (`hud/app/`, versión en `package.json`). Dependencias:
 | `sesiones-claude` | `sesiones_claude` | — | Secretario de chats de Claude Code. |
 | `mapa-documentos` | `mapa_documentos` | — | Mapa de documentos en la app. |
 | `oficina` | `oficina` | — | Cambia la oficina de la app: aspecto, sitios, salas, muebles, carteles y mosca. Lo comprueba y guarda `hud/server/oficina_mia.py` en `~/.config/jarvis/oficina.json` (solo datos, con historial para deshacer); lo dibujan `oficina-mia.js` y `oficina2d.js`. |
+| `actualizar-jarvis` | `actualizar_jarvis` | — | Ver, buscar, instalar o deshacer versiones de Jarvis. |
 
 Complementos de perfil: `hermes/profiles/disenador/plugins/html-pdf`, `hermes/profiles/economista/plugins/mercado`, `hermes/profiles/mauricio/plugins/{mauricio,mercado}`.
 
@@ -457,6 +458,7 @@ Orientativos; dependen del uso y de los precios de cada proveedor.
 ## Añadido el 24/12/2026
 
 - **Instalador** (`instalar.sh` → `instalador/asistente.py` → `install.sh`): pregunta, copia y comprueba. Deja en `~/.hermes/propio/instalacion/` lo que contestaste (sin claves) y la huella de cada archivo, para actualizar y quitar sin tocar lo tuyo.
+- **Actualizador** (`instalador/actualizar.py`, `jarvis-actualizar.timer`): baja solo la etiqueta `vX.Y.Z` más nueva, comprueba su firma SSH con `instalador/firmantes` (la copia ya instalada, no la descargada), que el nombre firmado y el archivo `VERSION` coincidan y que sea posterior a la que hay. Guarda una copia, instala con `asistente.py --aplicar`, comprueba los servicios y, si algo falla o se corta, vuelve atrás. Estado y copias, en `~/.local/share/jarvis-actualizar/`.
 - **Puertos** (`programas/agentes/puertos.py`): cada usuario de la máquina tiene los suyos en `~/.config/jarvis/puertos.env`, y todo lee de ahí. Quien escucha en `127.0.0.1` pide contraseña (puente, API de Hermes) o comprueba en el núcleo de Linux que quien llama es el mismo usuario (recuerdos y web del móvil). Whisper va por un archivo de tu carpeta (`whisper.sock`).
 - **Agentes** (`programas/agentes/`, complemento `agentes`): `motores.py` habla con Claude Code, Codex o Gemini CLI; `agentes.py` lleva cada agente (carpeta, instrucciones, memoria, conversación, horario) con systemd; `ia_api.py` traduce las llamadas cortas a Anthropic, OpenAI o Gemini. A los motores se les quitan las claves de API del entorno para que usen la sesión de la persona. Nunca se usan los modos que se saltan los permisos.
 - **Bienvenida** (complemento `bienvenida`, skill `primer-encuentro`): mientras `~/.hermes/propio/bienvenida-pendiente` exista, cada respuesta lleva delante el objetivo y lo que ya se sabe. El perfil acaba en `SOUL.md`.

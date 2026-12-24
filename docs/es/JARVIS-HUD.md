@@ -69,6 +69,7 @@ Clic izquierdo, muestra u oculta la ventana. Clic derecho, el menú:
 | Hablar con Jarvis | Abre la voz, o te lleva al chat si no hay voz |
 | Cambiar tamaño | Entre pequeño y ventana |
 | Oficina, Mapa, Chats, Qué sé hacer | Abren esas pestañas |
+| Actualizaciones | Actualizarse solo, avisarte antes o buscar ahora |
 | Aspecto | Automático, completo o ligero ([ver abajo](#completo-o-ligero)) |
 | Salir del modo seguro | Solo aparece si la última vez no se cerró bien |
 | Escucha de «Hey Jarvis» | Con voz: deja de escuchar la llamada hasta que lo marques o reinicies la app |
@@ -134,7 +135,7 @@ Para cambiarlo: icono junto al reloj → **Aspecto**. En un PC sencillo, el 3D p
 
 ## Actualizarla y quitarla
 
-**Actualizar:** en el servidor, `cd ~/jarvis && ./instalar.sh --actualizar` y después `~/jarvis-hud/construir-app.sh`. Luego repite en el PC la orden de [la instalación](INSTALACION.md#8-la-app-de-windows).
+**Actualizar:** no tienes que hacer nada. Cuando el servidor [se actualiza](INSTALACION.md#actualizarse-solo), prepara la app nueva y el PC la cambia de madrugada, si no lo estás usando. Antes comprueba que ha llegado entera, y si no arranca vuelve a la anterior. Para no esperar, dile a Jarvis «actualiza la app». En **Actualizaciones** eliges si el servidor se actualiza solo o te avisa antes.
 
 **Quitar:** desmarca **Arrancar con Windows**, sal de la app y pega esto en PowerShell:
 

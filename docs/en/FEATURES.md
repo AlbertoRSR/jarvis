@@ -265,7 +265,7 @@ The Jarvis HUD app (Windows) is Jarvis' window on your PC. It comes in 3D if the
 - **safe start**: if it didn't close properly last time, it opens just the chat;
 - PC figures (CPU, memory, graphics card);
 - its own notice on top of everything when Jarvis is about to use the PC;
-- automatic updates at night or when you ask.
+- automatic updates at night or when you ask. The server keeps itself up to date too, with signed versions and rollback.
 
 You customise the office by talking: looks, seats, rooms, furniture, signs and decorative characters, all with undo. There is a fly in the office: it walks, flies, eats and gets startled. It runs on a few simple rules and uses no AI.
 

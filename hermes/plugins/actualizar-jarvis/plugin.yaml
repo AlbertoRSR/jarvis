@@ -1,0 +1,9 @@
+name: actualizar-jarvis
+version: "1.0"
+description: "Ver qué versión de Jarvis hay, buscar una nueva, instalarla, volver a la anterior y elegir si se actualiza solo o avisa antes. Lo hace ~/.local/share/jarvis-actualizar/actualizar.py, que solo instala versiones publicadas y firmadas."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - actualizar_jarvis

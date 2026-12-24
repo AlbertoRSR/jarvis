@@ -22,11 +22,15 @@ if ! vale; then   # no lo tiene: la versión oficial, en tu carpeta y comprobada
   PATH="$N/bin:$PATH"
 fi
 vale || { echo "Hace falta Node.js 20 o más nuevo / Node.js 20 or newer is needed: https://nodejs.org/en/download"; exit 1; }
+# La app lleva la versión de Jarvis instalada: así el PC sabe que hay una nueva. Se deja todo como estaba al terminar.
+V="$(python3 -c 'import json,os,sys; b=os.path.expanduser("~/.jarvis" if os.path.exists(os.path.expanduser("~/.jarvis/modo-claude")) else "~/.hermes"); print(json.load(open(b+"/propio/instalacion/version.json"))["version"])' 2>/dev/null || true)"
+G="$(mktemp -d)"; cp package.json package-lock.json "$G/"; trap 'cp "$G/package.json" "$G/package-lock.json" . ; rm -rf "$G" "${T:-$G}"' EXIT
+[ -z "$V" ] || python3 -c 'import json,sys; d=json.load(open("package.json")); d["version"]=sys.argv[1]; json.dump(d,open("package.json","w"),ensure_ascii=False,indent=2)' "$V"
 echo "==> 1/3 Piezas de la app"; npm install --no-audit --no-fund --loglevel=error
 M=assets/vosk-model-small-es-0.42.tar.gz
 if [ ! -f "$M" ]; then
   echo "==> 2/3 Modelo de «Hey Jarvis» (unos 40 MB)"
-  T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+  T="$(mktemp -d)"
   curl -fL --progress-bar -o "$T/m.zip" https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip
   python3 -c "import sys,tarfile,zipfile; t=sys.argv[1]; zipfile.ZipFile(t+'/m.zip').extractall(t); a=tarfile.open(sys.argv[2],'w:gz'); a.add(t+'/vosk-model-small-es-0.42',arcname='vosk-model-small-es-0.42'); a.close()" "$T" "$M"
 fi
@@ -36,4 +40,9 @@ export TMPDIR="$HOME/.cache/jarvis-app"; mkdir -p "$TMPDIR"   # carpeta temporal
 npm exec --yes --package=node@22 -- npm run --silent pack:win
 [ -f "dist/Jarvis HUD-win32-x64/Jarvis HUD.exe" ] || { echo "No se ha podido construir la app / the app could not be built"; exit 1; }
 python3 -c "import shutil; shutil.make_archive('../jarvis-app','zip','dist/Jarvis HUD-win32-x64')"
+# El mismo paquete, como lo espera el actualizador de la app: lo baja por el túnel, comprueba su suma y sabe volver a la anterior. Se guardan las dos últimas.
+if [ -n "$V" ]; then
+  mkdir -p ../dist; python3 -c "import shutil,sys,os; shutil.make_archive('../dist/.a-medias','zip','dist','Jarvis HUD-win32-x64'); os.replace('../dist/.a-medias.zip','../dist/JarvisHUD-v'+sys.argv[1]+'.zip')" "$V"
+  ls -t ../dist/JarvisHUD-v*.zip | tail -n +3 | while IFS= read -r z; do rm -f "$z"; done
+fi
 echo; echo "Lista / ready: $(cd .. && pwd)/jarvis-app.zip"

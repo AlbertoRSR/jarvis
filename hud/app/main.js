@@ -458,13 +458,14 @@ function toggleCapacidades() { if (capWin && !capWin.isDestroyed()) capWin.close
 async function ordenesJarvis() {
   if (!tunnelUp) return 'sin-tunel'
   let r
-  try { r = await bridge('GET', '/app/comandos?espera=25', null, 30000) } catch { return 'error' }
+  try { r = await bridge('GET', '/app/comandos?espera=25&quieto=' + Math.round(powerMonitor.getSystemIdleTime()), null, 30000) } catch { return 'error' }
   procesarOrdenes(r)
   return 'ok'
 }
 let bucleOrdenes = false
 async function bucleDeOrdenes() {
   if (bucleOrdenes) return
+  setTimeout(() => actualizaciones(), 20000)   // qué tiene elegido, para el menú
   bucleOrdenes = true
   for (;;) {
     const t = Date.now()
@@ -943,7 +944,7 @@ async function createWindow() {
 
   tray = new Tray(trayIcon())
   tray.setToolTip('Jarvis HUD')
-  tray.setContextMenu(Menu.buildFromTemplate([
+  tray.setContextMenu(menuBandeja = Menu.buildFromTemplate([
     { label: 'Mostrar / ocultar', click: () => (win.isVisible() ? win.hide() : win.show()) },
     { label: 'Hablar con Jarvis   (Ctrl+Alt+Espacio)', click: () => send('command', 'talk') },
     { label: 'Cambiar tamaño   (Ctrl+Alt+J)', click: () => send('command', 'toggle-size') },
@@ -956,6 +957,10 @@ async function createWindow() {
       { label: 'Completo, con 3D', type: 'radio', checked: cfg.aspecto === 'completo', click: () => { if (LIGERO) pide3d('El aspecto completo'); else { cfg.aspecto = 'completo'; guardaYa() } } },
       { label: 'Ligero', type: 'radio', checked: cfg.aspecto === 'ligero', click: () => cambiar3d(false) }] },
     ...(seguro.mal ? [{ label: 'Salir del modo seguro (reinicia la app)', click: salirDeSeguro }] : []),
+    { label: 'Actualizaciones', submenu: [
+      { id: 'act-solo', label: 'Actualizarse solo', type: 'radio', checked: cfg.actualizar === 'solo', click: () => actualizaciones({ accion: 'modo', modo: 'solo' }) },
+      { id: 'act-avisar', label: 'Avisarme antes', type: 'radio', checked: cfg.actualizar !== 'solo', click: () => actualizaciones({ accion: 'modo', modo: 'avisar' }) },
+      { type: 'separator' }, { label: 'Buscar ahora', click: () => actualizaciones({ accion: 'buscar' }, true) }] },
     { label: 'Escucha de «Hey Jarvis»', type: 'checkbox', checked: true, click: i => send('command', i.checked ? 'wake-on' : 'wake-off') },
     { label: 'Dejar que Jarvis use este PC', type: 'checkbox', checked: cfg.pcJarvis !== false, click: i => { cfg.pcJarvis = i.checked; saveConfig(); const m = require('./manos'); if (i.checked && !seguro.mal) m.reanudar(); else m.parar() } },
     { label: 'Avisos y ayudas para juegos', type: 'checkbox', checked: cfg.juegos === true, click: i => { cfg.juegos = cfg.overlay = i.checked; saveConfig() } },
@@ -967,6 +972,18 @@ async function createWindow() {
     { label: 'Salir', click: () => { quitting = true; app.quit() } }
   ]))
   tray.on('click', () => (win.isVisible() ? win.focus() : win.show()))
+}
+
+let menuBandeja = null
+// La versión de Jarvis en el servidor (actualizar.py). La app se cambia después con su propio actualizador.
+async function actualizaciones(pedido, ver) {
+  let r; try { r = await bridge(pedido ? 'POST' : 'GET', '/app/actualizar', pedido || null, 620000) } catch (e) { r = { error: 'No llego al servidor' } }
+  if (r.modo) { cfg.actualizar = r.modo; saveConfig(); const m = menuBandeja?.getMenuItemById('act-' + r.modo); if (m) m.checked = true }
+  if (r.error && pedido) return dialog.showMessageBox({ type: 'warning', title: 'Actualizaciones', message: 'No he podido', detail: String(r.error).slice(0, 300) })
+  if (!ver) return
+  const n = r.nueva, x = await dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: n ? `Hay una versión nueva: la ${n.version}` : `Tienes la última versión: la ${r.instalada}`,
+    detail: n ? [n.resumen, n.necesita && 'Necesita algo de ti: ' + n.necesita].filter(Boolean).join('\n\n').slice(0, 700) : '', buttons: n ? ['Instalar', 'Ahora no'] : ['Vale'], cancelId: n ? 1 : 0 })
+  if (n && x.response === 0) actualizaciones({ accion: 'instalar' })
 }
 
 function salirDeSeguro() { reiniciaApp() }

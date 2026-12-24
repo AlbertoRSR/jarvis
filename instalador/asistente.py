@@ -2,7 +2,7 @@
 """Asistente de instalación de Jarvis (lo abre ../instalar.sh). Solo usa la librería estándar de Python.
 
   --prueba       hace las preguntas y enseña lo que haría, sin instalar ni guardar nada
-  --actualizar   descarga la última versión y vuelve a copiar las piezas con lo que ya contestaste
+  --actualizar   instala la última versión publicada (firmada), con lo que ya contestaste y sin tocar lo que hayas cambiado tú
   --comprobar    solo la comprobación final
   --desinstalar  quita Jarvis (no toca lo que hayas cambiado tú, ni tus claves, ni tus proyectos)
   --idioma es|en
@@ -89,6 +89,49 @@ def elige(clave, texto, opciones, defecto=1):
             if v in (str(i), k): return k
         ojo(t("Escribe uno de los números.", "Type one of the numbers."))
         if RESP is not None: return opciones[defecto - 1][0]
+
+
+YO = CASA / ".local/share/jarvis-actualizar"   # el actualizador (actualizar.py)
+
+
+def version():
+    try: return (REPO / "VERSION").read_text().strip()
+    except OSError: return "0.0.0"
+
+
+def puesta():
+    try: return json.loads((INST / "version.json").read_text())["version"]
+    except (OSError, ValueError, KeyError): return "0.0.0"
+
+
+def num(v): return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
+def apunta_version():
+    f = INST / "version.json"
+    if not f.exists():
+        with open(INST / "creados.txt", "a") as c: c.write(f"{f}\n")
+    f.write_text(json.dumps({"version": version(), "cuando": time.strftime("%Y-%m-%d %H:%M")}))
+
+
+def al_dia(antes):
+    """Cómo quiere que Jarvis se ponga al día, y el temporizador que lo mira una vez al día."""
+    f = CASA / ".config/jarvis/actualizar.json"
+    if not f.exists():
+        m = "avisar"   # sin nadie que conteste, lo prudente
+        if RESP is not None or sys.stdin.isatty():
+            di(); m = elige("actualizaciones", t("Cuando haya una versión nueva de Jarvis, ¿qué hago?", "When there's a new version of Jarvis, what should I do?"),
+                            [("solo", t("Actualizar solo (recomendado). Comprueba la firma, guarda una copia y, si algo falla, vuelve a la de antes", "Update by itself (recommended). It checks the signature, keeps a copy and goes back if anything fails")),
+                             ("avisar", t("Avisarme antes y esperar mi sí", "Tell me first and wait for my yes"))])
+        if not PRUEBA: f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps({"modo": m}))
+        di(t("  Se cambia cuando quieras: díselo a Jarvis, o en el icono de la app, «Actualizaciones».", "  You can change it any time: tell Jarvis, or use \"Actualizaciones\" on the app's icon."))
+    orden("systemctl", "--user", "enable", "--now", "jarvis-actualizar.timer", ver=False)
+
+
+def app_al_dia():
+    """Tras una actualización hecha aquí: si usa la app de Windows, se prepara la nueva y su PC la coge sola."""
+    if PRUEBA or not (CASA / "jarvis-hud/jarvis-app.zip").exists(): return
+    di(t("  Preparo también la app de Windows. Tarda unos minutos…", "  Building the Windows app too. This takes a few minutes…")); subprocess.run([sys.executable, str(YO / "actualizar.py"), "app"])
 
 
 def orden(*a, ver=True, **k):
@@ -442,6 +485,10 @@ def ajustes(cfg):
         p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, ensure_ascii=False, indent=1))
 
 
+def reinicia_puente():
+    if salida("systemctl", "--user", "is-active", "jarvis-hud-bridge.service")[1].strip() == "active": orden("systemctl", "--user", "restart", "jarvis-hud-bridge.service", ver=False)
+
+
 def reiniciar_hermes(ver=False):
     # sin su servicio, «gateway restart» se quedaría ejecutándose aquí mismo
     if salida("systemctl", "--user", "cat", "hermes-gateway.service")[0] == 0: orden("hermes", "gateway", "restart", ver=ver, stdin=subprocess.DEVNULL)
@@ -473,7 +520,9 @@ def copiar_piezas(cfg):
     if c: di(reg.read_text()[-1500:]); salir(t(f"Ha fallado la copia. Detalle: {reg}", f"Copy failed. Details: {reg}"))
     avisos = [l for l in reg.read_text().splitlines() if "[!]" in l]
     for a in avisos: ojo(re.sub(r"\x1b\[[\d;]*m|\[!\] ?", "", a))
-    bien(t("Piezas de Jarvis copiadas", "Jarvis files copied"))
+    bien(t("Piezas de Jarvis copiadas", "Jarvis files copied")); apunta_version()
+    tuyos = (INST / "conservados.txt").read_text().splitlines()
+    if tuyos: ojo(t(f"{len(tuyos)} archivos que habías cambiado tú se quedan como estaban: {INST / 'conservados.txt'}", f"{len(tuyos)} files you had changed stay as they were: {INST / 'conservados.txt'}"))
     INST.joinpath("respuestas.json").write_text(json.dumps({**cfg, "idioma": IDIOMA}, ensure_ascii=False, indent=1))   # sin claves
 
 
@@ -490,6 +539,7 @@ def arrancar(cfg, systemd, tg):
         ojo(t("Hermes no ha podido instalar su servicio (mira el mensaje de arriba). Mientras tanto: hermes gateway run", "Hermes couldn't install its service (see the message above). Meanwhile: hermes gateway run")); return False
     reiniciar_hermes(True)
     for u in lista[1:]: orden("systemctl", "--user", "enable", u, ver=False); orden("systemctl", "--user", "restart", u)   # restart: coge las claves nuevas
+    al_dia(cfg)
     linger()
     return True
 
@@ -573,13 +623,18 @@ def preparar_claude():
 
 def copiar_claude(cfg):
     if PRUEBA: di(t(f"  Copiaría Jarvis a {CASA_CLAUDE} y {HC}", f"  Would copy Jarvis to {CASA_CLAUDE} and {HC}")); return
-    nueva = not (HC / "modo-claude").exists(); lista = []
+    nueva = not (HC / "modo-claude").exists(); lista = []; INST.mkdir(parents=True, exist_ok=True); creados, tuyos = open(INST / "creados.txt", "w"), []
+    try: huellas = {l[66:]: l[:64] for l in (INST / "manifiesto.txt").read_text().splitlines() if len(l) > 66}
+    except OSError: huellas = {}
     def pon(o, d, solo_si_falta=False):
         if d.exists() and solo_si_falta: return
         x = o.read_bytes()
         try: x = re.sub(r"\bTony\b", lambda _: cfg["nombre"], x.decode()).replace("Europe/Madrid", cfg["zona"]).replace("/home/usuario", str(CASA)).encode()
         except UnicodeDecodeError: pass
-        if d.exists() and d.read_bytes() != x: shutil.copy2(d, f"{d}.bak-{time.strftime('%Y%m%d-%H%M')}")
+        if d.exists() and d.read_bytes() != x:
+            if huellas and hashlib.sha256(d.read_bytes()).hexdigest() != huellas.get(str(d)): tuyos.append(str(d)); return   # lo has cambiado tú: se queda como está
+            if not huellas: shutil.copy2(d, f"{d}.bak-{time.strftime('%Y%m%d-%H%M')}")
+        if not d.exists(): creados.write(f"{d}\n"); creados.flush()
         d.parent.mkdir(parents=True, exist_ok=True); d.write_bytes(x); shutil.copymode(o, d)
         if not solo_si_falta: lista.append(d)
     M = REPO / "modo-claude"; BIN = CASA / ".local/bin"
@@ -592,6 +647,9 @@ def copiar_claude(cfg):
     for f in ("jarvis-herramienta", "jarvis-telegram", "ia-agente", "jarvis-programador"): pon(REPO / "programas/bin" / f, BIN / f)
     pon(M / "jarvis-claude", BIN / "jarvis-claude")
     for u in ("jarvis-claude.service", "jarvis-claude-nuevo.service", "jarvis-claude-nuevo.timer"): pon(M / u, CASA / ".config/systemd/user" / u)
+    for f in ("actualizar.py", "firmantes"): pon(REPO / "instalador" / f, YO / f)
+    for f in (REPO / "hermes/plugins/actualizar-jarvis").glob("*.*"): pon(f, HC / "plugins/actualizar-jarvis" / f.name)
+    for u in ("jarvis-actualizar.service", "jarvis-actualizar.timer"): pon(REPO / "systemd" / u, CASA / ".config/systemd/user" / u)
     if cfg.get("periodico"):
         D = CASA / "proyectos/periodico"
         for f in (REPO / "periodico").rglob("*"):
@@ -624,7 +682,10 @@ def copiar_claude(cfg):
     (HC / "manos.json").write_text(json.dumps({"mcpServers": {"windows": {"command": "python3", "args": [str(CASA / ".local/share/jarvis-agentes/manos_proxy.py")]}} if cfg.get("pc") else {}}))
     INST.mkdir(parents=True, exist_ok=True)
     CASA_CLAUDE.chmod(0o700); HC.chmod(0o700)   # solo para este usuario del ordenador
-    INST.joinpath("manifiesto.txt").write_text("".join(f"{hashlib.sha256(d.read_bytes()).hexdigest()}  {d}\n" for d in lista))
+    creados.close(); INST.joinpath("conservados.txt").write_text("".join(f"{x}\n" for x in tuyos))
+    huellas = {**{k: v for k, v in huellas.items() if Path(k).is_file()}, **{str(d): hashlib.sha256(d.read_bytes()).hexdigest() for d in lista}}
+    INST.joinpath("manifiesto.txt").write_text("".join(f"{h}  {d}\n" for d, h in sorted(huellas.items()))); apunta_version()
+    if tuyos: ojo(t(f"{len(tuyos)} archivos que habías cambiado tú se quedan como estaban: {INST / 'conservados.txt'}", f"{len(tuyos)} files you had changed stay as they were: {INST / 'conservados.txt'}"))
     INST.joinpath("respuestas.json").write_text(json.dumps({**cfg, "idioma": IDIOMA}, ensure_ascii=False, indent=1))
     orden("systemctl", "--user", "daemon-reload", ver=False); bien(t(f"Jarvis copiado en {CASA_CLAUDE}", f"Jarvis copied to {CASA_CLAUDE}"))
 
@@ -675,7 +736,7 @@ def instalar_claude(antes, systemd):
     if enc:
         orden("systemctl", "--user", "enable", "--now", "jarvis-claude.service", "jarvis-claude-nuevo.timer")
         if cfg.get("pc"): orden("systemctl", "--user", "enable", "jarvis-hud-bridge.service", ver=False); orden("systemctl", "--user", "restart", "jarvis-hud-bridge.service")
-        linger()
+        al_dia(cfg); linger()
     elif not systemd: ojo(t("Arráncalo tú con: jarvis-claude iniciar", "Start it yourself with: jarvis-claude iniciar"))
     ok = comprobar_claude(cfg, enc)
     if ok: programador({**cfg, "motor": "claude"}); saludo(cfg, tg)
@@ -738,6 +799,7 @@ def main():
     global IDIOMA, PRUEBA, MODO, INST
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for o in ("prueba", "actualizar", "comprobar", "desinstalar"): p.add_argument("--" + o, action="store_true")
+    p.add_argument("--aplicar", action="store_true", help=argparse.SUPPRESS)   # lo usa actualizar.py: copia las piezas, sin preguntar ni arrancar nada
     p.add_argument("--dry-run", dest="prueba", action="store_true"); p.add_argument("--idioma", choices=("es", "en")); a = p.parse_args(); PRUEBA = a.prueba
     if (HC / "modo-claude").exists(): INST = HC / "propio" / "instalacion"
     try: antes = json.loads((INST / "respuestas.json").read_text())
@@ -746,24 +808,30 @@ def main():
     if not IDIOMA:
         di("1. Español   2. English"); IDIOMA = "en" if pregunta("idioma", "Idioma / Language", "1") in ("2", "en") else "es"
     MODO = antes.get("modo", "api")
+    if a.aplicar:
+        if not antes: salir("sin instalar")
+        return (copiar_claude if MODO == "claude" else copiar_piezas)(antes)
+    ya = YO / "versiones" / puesta() / "instalador/asistente.py"
+    if num(version()) < num(puesta()) and ya.is_file() and not PRUEBA: os.execv(sys.executable, [sys.executable, str(ya), *sys.argv[1:]])   # esta carpeta se ha quedado antigua: sigue la versión instalada
     if a.desinstalar: return desinstalar()
     if a.comprobar and not antes: salir(t("Todavía no está instalado: ejecuta ./instalar.sh", "Not installed yet: run ./instalar.sh"))
     if a.comprobar: return sys.exit(0 if (comprobar_claude if MODO == "claude" else comprobar)(antes) else 1)
     if a.actualizar:
         if not antes: salir(t("Todavía no está instalado: ejecuta ./instalar.sh", "Not installed yet: run ./instalar.sh"))
         titulo("", t("Actualizar Jarvis", "Update Jarvis"))
-        if (REPO / ".git").exists() and not os.environ.get("JARVIS_YA_BAJADO"):
-            if orden("git", "-C", REPO, "pull", "--ff-only"): salir(t("No he podido descargar la versión nueva (¿has cambiado archivos en esta carpeta?).", "Couldn't download the new version (did you change files in this folder?)."))
-            if not PRUEBA: os.execve(sys.executable, [sys.executable, str(REPO / "instalador/asistente.py"), *sys.argv[1:]], {**os.environ, "JARVIS_YA_BAJADO": "1"})   # sigue ya con el instalador nuevo
+        if (YO / "actualizar.py").exists():   # lo normal: solo versiones publicadas y firmadas, con copia y vuelta atrás
+            if PRUEBA: di(salida(sys.executable, YO / "actualizar.py", "pedir", '{"accion": "buscar"}', plazo=300)[1]); return
+            al_dia(antes); sys.exit(subprocess.run([sys.executable, str(YO / "actualizar.py"), "ahora"]).returncode)
+        # instalaciones de antes de que hubiera actualizador: esta vez, con lo que se acaba de descargar; desde ahora, con él
         if MODO == "claude":
-            copiar_claude(antes); primera_vez(); orden("systemctl", "--user", "restart", "jarvis-claude.service", ver=False); comprobar_claude(antes)
+            copiar_claude(antes); al_dia(antes); primera_vez(); orden("systemctl", "--user", "restart", "jarvis-claude.service", ver=False); reinicia_puente(); comprobar_claude(antes); app_al_dia()
             if (CASA / "proyectos/agentes/programador").exists():   # los de antes no salían en la app de Claude
                 c, x = salida(sys.executable, CASA / ".local/share/jarvis-agentes/agentes.py", "encender", "programador", plazo=180)
                 try: d = json.loads(x); (bien if d.get("donde") else ojo)(t("Programador. ", "Programmer. ") + (d.get("donde") or d.get("aviso", "")))
                 except ValueError: ojo(x[-300:])
             else: programador({**antes, "motor": "claude"})
             return
-        copiar_piezas(antes); reiniciar_hermes(); comprobar(antes); return
+        copiar_piezas(antes); al_dia(antes); reiniciar_hermes(); reinicia_puente(); comprobar(antes); app_al_dia(); return
     di(color("1;36", "J A R V I S")); di(t("Te guío paso a paso. Puedes parar cuando quieras (Ctrl+C) y repetirlo: no se pierde nada.", "I'll guide you step by step. You can stop any time (Ctrl+C) and run it again: nothing is lost."))
     if PRUEBA: ojo(t("Modo de prueba: no se instala ni se guarda nada.", "Dry run: nothing is installed or saved."))
     MODO = como_pagas(antes); systemd = requisitos(MODO)

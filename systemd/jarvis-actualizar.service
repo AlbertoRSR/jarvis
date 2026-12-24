@@ -1,0 +1,8 @@
+[Unit]
+Description=Jarvis se pone al día (solo versiones publicadas y firmadas)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env python3 -I %h/.local/share/jarvis-actualizar/actualizar.py servicio
+TimeoutStartSec=6h
+Nice=10

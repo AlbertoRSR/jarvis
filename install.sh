@@ -10,7 +10,7 @@
 #   1. Comprueba que Hermes Agent está instalado.
 #   2. Personaliza una copia del repositorio: el dueño de ejemplo «Tony» pasa a ser tu nombre,
 #      /home/usuario pasa a ser tu carpeta ($HOME) y la zona horaria pasa a ser la tuya.
-#   3. Copia cada pieza a su sitio. Si un archivo ya existe y es distinto, guarda antes una copia
+#   3. Copia cada pieza a su sitio. Al repetirlo, lo que hayas cambiado tú se queda como está. La primera vez, si un archivo ya existe, guarda una copia
 #      <archivo>.bak-AAAAMMDD-HHMM. Tus SOUL.md, config.yaml y .env NUNCA se sobrescriben
 #      (solo se cambia el SOUL.md de fábrica de Hermes, con copia). Deja la lista en ~/.hermes/propio/instalacion/manifiesto.txt.
 #   4. Activa los complementos de Jarvis en Hermes.
@@ -79,15 +79,26 @@ say "Copia personalizada para $NOMBRE ($ZONA)"
 
 # ---------------------------------------------------------------- 3. Copiar
 INST="$HERMES_HOME/propio/instalacion"; LISTA="$TMP/.copiados"; : > "$LISTA"
+# Lo que ya puso este instalador, con su huella. Si un archivo ya no la tiene es que lo has cambiado tú: se queda como está.
+declare -A HUELLA=(); HABIA=0
+if [ -s "$INST/manifiesto.txt" ]; then HABIA=1; while IFS= read -r l; do HUELLA["${l:66}"]="${l:0:64}"; done < "$INST/manifiesto.txt"; fi
+[ "$PRUEBA" = 1 ] || { mkdir -p "$INST"; : > "$INST/creados.txt"; : > "$INST/conservados.txt"; }
 NUEVA=0; [ -e "$HERMES_HOME/plugins/hilo-comun" ] || NUEVA=1   # ¿es la primera vez que se instala Jarvis aquí?
 copiar() {  # copiar ORIGEN DESTINO  (carpeta o archivo; copia de seguridad si cambia)
   local o="$1" d="$2"
   [ -e "$o" ] || return 0
   if [ -d "$o" ]; then
-    find "$o" -type f | while read -r f; do copiar "$f" "$d/${f#"$o"/}"; done
+    while IFS= read -r f; do copiar "$f" "$d/${f#"$o"/}"; done < <(find "$o" -type f)
     return 0
   fi
-  if [ -e "$d" ] && ! cmp -s "$o" "$d"; then run cp -a "$d" "$d.bak-$FECHA"; fi
+  if [ -e "$d" ] && ! cmp -s "$o" "$d"; then
+    if [ "$HABIA" = 1 ] && [ "$(sha256sum < "$d" | cut -c1-64)" != "${HUELLA[$d]:-}" ]; then
+      [ "$PRUEBA" = 1 ] && echo "    (prueba) lo has cambiado tú, se queda: $d" || printf '%s\n' "$d" >> "$INST/conservados.txt"
+      return 0
+    fi
+    [ "$HABIA" = 1 ] || run cp -a "$d" "$d.bak-$FECHA"
+  fi
+  if [ ! -e "$d" ] && [ "$PRUEBA" = 0 ]; then printf '%s\n' "$d" >> "$INST/creados.txt"; fi
   if [ ! -e "$d" ] || ! cmp -s "$o" "$d"; then
     run mkdir -p "$(dirname "$d")"; run cp -a "$o" "$d"
   fi
@@ -141,6 +152,10 @@ copiar "$TMP/plantillas/programador/AGENTS.md" "$HOME/.local/share/jarvis-agente
 copiar "$TMP/programas/bin"             "$HOME/.local/bin"
 run chmod +x "$HOME"/.local/bin/{ia-agente,jarvis-herramienta,jarvis-telegram,jarvis-programador,youtuber,mercado,mauricio,explorador,escaner,pdftexto,pdfimagen,voz-activa,vigilante-salud.py,revision-trading,guardar-limites,abogado,ceo,disenador,economista,investigador,marketing,periodista,programador,revisor} 2>/dev/null || true
 
+say "Actualizador → ~/.local/share/jarvis-actualizar"
+copiar "$TMP/instalador/actualizar.py" "$HOME/.local/share/jarvis-actualizar/actualizar.py"
+copiar "$TMP/instalador/firmantes"     "$HOME/.local/share/jarvis-actualizar/firmantes"
+
 say "Periódico → ~/proyectos/periodico"
 for f in SECCIONES.md TITULO.txt; do solo_si_falta "$TMP/periodico/$f" "$HOME/proyectos/periodico/$f"; rm -f "$TMP/periodico/$f"; done
 solo_si_falta "$TMP/periodico/GUSTOS.example.md" "$HOME/proyectos/periodico/GUSTOS.md"
@@ -165,7 +180,7 @@ fi
 
 # ---------------------------------------------------------------- 4. Complementos
 say "Activando complementos de Jarvis en Hermes"
-for p in hilo-comun recuerdos rutinas pendientes vigilantes-correo youtuber sesiones-claude mapa-documentos oficina pc-control autoajuste agentes bienvenida freno-manos; do
+for p in hilo-comun recuerdos rutinas pendientes vigilantes-correo youtuber sesiones-claude mapa-documentos oficina actualizar-jarvis pc-control autoajuste agentes bienvenida freno-manos; do
   run "$HERMES_BIN" plugins enable "$p" || warn "no se pudo activar $p"
 done
 
@@ -189,7 +204,10 @@ EOF
 fi
 if [ "$PRUEBA" = 0 ]; then   # con la huella de cada archivo: al desinstalar no se borra nada que hayas cambiado tú
   mkdir -p "$INST"
-  { [ -f "$INST/manifiesto.txt" ] && cut -c67- "$INST/manifiesto.txt"; cat "$LISTA"; } | sort -u | while IFS= read -r f; do [ -f "$f" ] && sha256sum "$f"; done > "$INST/manifiesto.tmp"
+  # lo copiado ahora, con su huella nueva; lo demás (también lo que has cambiado tú) sigue con la que tenía
+  sort -u "$LISTA" -o "$LISTA"
+  { while IFS= read -r f; do [ -f "$f" ] && sha256sum "$f"; done < "$LISTA"
+    if [ "$HABIA" = 1 ]; then for f in "${!HUELLA[@]}"; do [ -f "$f" ] && ! grep -qxF -- "$f" "$LISTA" && printf '%s  %s\n' "${HUELLA[$f]}" "$f"; done; fi; true; } | sort -k2 > "$INST/manifiesto.tmp"
   mv "$INST/manifiesto.tmp" "$INST/manifiesto.txt"
 fi
 [ -z "${JARVIS_ASISTENTE:-}" ] || exit 0

@@ -34,6 +34,7 @@ plugins:
     - sesiones-claude
     - mapa-documentos
     - oficina                       # cambiar la oficina de la app hablando
+    - actualizar-jarvis             # mantenerse al día desde GitHub, con versiones firmadas
     - pc-control
     - autoajuste
     - agentes                       # crea y lleva agentes propios (Claude Code, Codex o Gemini CLI)

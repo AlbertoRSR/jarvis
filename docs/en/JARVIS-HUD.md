@@ -69,6 +69,7 @@ Left-click shows or hides the window. Right-click opens the menu:
 | Hablar con Jarvis | Starts voice, or takes you to the chat if there's no voice |
 | Cambiar tamaño | Switches between small and window |
 | Oficina, Mapa, Chats, Qué sé hacer | Open those tabs |
+| Actualizaciones | Update by itself, tell you first, or check now |
 | Aspecto | The look: automatic, full or light ([see below](#full-or-light)) |
 | Salir del modo seguro | Leave safe mode; only shown if the app didn't close properly last time |
 | Escucha de «Hey Jarvis» | With voice: stops listening for the call until you tick it or restart the app |
@@ -134,7 +135,7 @@ To change it: icon by the clock → **Aspecto**. On a basic PC, 3D can stutter o
 
 ## Updating and removing it
 
-**Update:** on the server, `cd ~/jarvis && ./instalar.sh --actualizar` and then `~/jarvis-hud/construir-app.sh`. Then run the [install command](INSTALL.md#8-the-windows-app) on the PC again.
+**Update:** there's nothing to do. When the server [updates](INSTALL.md#automatic-updates), it builds the new app and the PC switches to it overnight, if you're not using it. It first checks that it arrived intact, and goes back to the previous one if it doesn't start. If you'd rather not wait, tell Jarvis "update the app". Under **Actualizaciones** you choose whether the server updates by itself or tells you first.
 
 **Remove:** untick **Arrancar con Windows**, quit the app and paste this into PowerShell:
 

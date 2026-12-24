@@ -348,6 +348,7 @@ Electron 33 for Windows (`hud/app/`, version in `package.json`). Dependencies: `
 | `sesiones-claude` | `sesiones_claude` | — | Secretary for Claude Code chats. |
 | `mapa-documentos` | `mapa_documentos` | — | Document map in the app. |
 | `oficina` | `oficina` | — | Customises the app's office: looks, seats, rooms, furniture, signs and the fly. `hud/server/oficina_mia.py` validates it and stores it in `~/.config/jarvis/oficina.json` (data only, with undo history); `oficina-mia.js` and `oficina2d.js` draw it. |
+| `actualizar-jarvis` | `actualizar_jarvis` | — | See, find, install or undo Jarvis versions. |
 
 Profile plugins: `hermes/profiles/disenador/plugins/html-pdf`, `hermes/profiles/economista/plugins/mercado`, `hermes/profiles/mauricio/plugins/{mauricio,mercado}`.
 
@@ -459,6 +460,7 @@ Rough figures; they depend on usage and on each provider's prices.
 ## Added on 24 December 2026
 
 - **Installer** (`instalar.sh` → `instalador/asistente.py` → `install.sh`): asks, copies and checks. It leaves your answers (no keys) and each file's fingerprint in `~/.hermes/propio/instalacion/`, so it can update and remove without touching what's yours.
+- **Updater** (`instalador/actualizar.py`, `jarvis-actualizar.timer`): downloads only the newest `vX.Y.Z` tag and checks its SSH signature against `instalador/firmantes` (the copy already installed, not the downloaded one), that the signed name and the `VERSION` file match, and that it is newer than what's installed. It keeps a copy, installs with `asistente.py --aplicar`, checks the services and rolls back if anything fails or is interrupted. State and copies are in `~/.local/share/jarvis-actualizar/`.
 - **Ports** (`programas/agentes/puertos.py`): each user of the machine has their own in `~/.config/jarvis/puertos.env`, and everything reads from there. Whatever listens on `127.0.0.1` asks for a password (bridge, Hermes API) or checks with the Linux kernel that the caller is the same user (memories and phone page). Whisper goes through a file in your folder (`whisper.sock`).
 - **Agents** (`programas/agentes/`, plugin `agentes`): `motores.py` talks to Claude Code, Codex or Gemini CLI; `agentes.py` runs each agent (folder, instructions, memory, conversation, schedule) with systemd; `ia_api.py` translates the short calls to Anthropic, OpenAI or Gemini. API keys are removed from the engines' environment so they use the person's own sign-in. The modes that skip permissions are never used.
 - **Welcome** (plugin `bienvenida`, skill `primer-encuentro`): while `~/.hermes/propio/bienvenida-pendiente` exists, each reply carries the goal and what is already known. The profile ends up in `SOUL.md`.

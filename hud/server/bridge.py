@@ -399,7 +399,12 @@ def peticion_docs(handler, metodo: str) -> bool:
         if metodo == "GET" and ruta == "/app/capacidades":  # «Qué sé hacer» (0.9.18), generado de las herramientas de Jarvis
             import capacidades
             return handler._send(200, capacidades.generar()) or True
+        if ruta == "/app/actualizar":   # la versión de Jarvis en el servidor: verla, buscar, instalar, elegir el modo (menú «Actualizaciones»)
+            pedido = handler._body() if metodo == "POST" else {"accion": "estado"}
+            p = _sp.run([sys.executable, "-I", str(Path.home() / ".local/share/jarvis-actualizar/actualizar.py"), "pedir", json.dumps(pedido)], capture_output=True, text=True, timeout=600)
+            return handler._send(200, json.loads(p.stdout) if p.stdout.startswith("{") else {"error": (p.stdout.strip() or "no está instalado")[:300]}) or True
         if metodo == "GET" and ruta == "/app/comandos":
+            if str(q.get("quieto", "")).isdigit(): documentos.LATIDO.with_name("app-quieto").write_text(q["quieto"])   # segundos sin tocar el PC
             try:
                 espera = float(q.get("espera", 0) or 0)
             except ValueError:

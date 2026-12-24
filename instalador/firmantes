@@ -1,0 +1,2 @@
+# Quién puede publicar versiones de Jarvis. Una etiqueta firmada con otra clave no se instala.
+publicaciones@jarvis namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHlyc3Wh8CEgPGUlAlvIcD7rHSOQx0Hklk0gHDQoLClp

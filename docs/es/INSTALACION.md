@@ -193,9 +193,30 @@ Lo primero: `cd ~/jarvis && ./instalar.sh --comprobar`. Dice en claro qué va y 
 ```bash
 cd ~/jarvis
 ./instalar.sh --comprobar      # ¿va todo bien?
-./instalar.sh --actualizar     # última versión, con lo que ya contestaste
+./instalar.sh --actualizar     # última versión publicada, con lo que ya contestaste
 ./instalar.sh                  # cambiar algo o añadir partes
 ./instalar.sh --desinstalar    # quitarlo
 ```
 
-Al actualizar se guarda una copia de cada archivo que cambie, y no se tocan tus claves, tu `SOUL.md`, tu memoria ni tus agentes. Al desinstalar se borra lo que puso el instalador y se deja lo que hayas cambiado tú; al final te dice qué queda y cómo quitarlo. Acuérdate de borrar también las claves en la web de cada empresa.
+### Actualizarse solo
+
+Una vez al día, Jarvis mira en GitHub si hay una versión publicada nueva. En la instalación eliges qué hace:
+
+- **Actualizarse solo (recomendado).** Te lo cuenta después por Telegram, en una frase.
+- **Avisarte antes** y esperar tu sí.
+
+Para cambiarlo, díselo («avísame antes de actualizarte») o usa el icono de la app, **Actualizaciones**. También puedes decirle «actualízate» o «vuelve a la versión anterior».
+
+- **Solo instala versiones firmadas** con la clave de este proyecto. Sin esa firma, no la instala y te avisa. Tampoco instala una más antigua que la tuya.
+- **No te interrumpe:** espera a que no estés hablando con él, ni con el PC, ni haya un encargo en marcha.
+- **No pisa lo tuyo:** tus claves, instrucciones, memoria, agentes y oficina se quedan, y también cualquier archivo de Jarvis que hayas cambiado. La lista de los que ha dejado está en `propio/instalacion/conservados.txt`, dentro de `~/.hermes` o `~/.jarvis`.
+- **Sabe volver atrás:** guarda una copia, comprueba que todo responde y, si algo falla, deja la versión de antes y te lo dice.
+- **Si necesita algo de ti** (un permiso, una clave, gastar dinero), para y te pregunta.
+
+La app de Windows se prepara después en el servidor. El PC la cambia de madrugada, si está encendido y sin usar, o cuando se lo pidas.
+
+**¿Instalaste Jarvis antes de que existiera esto?** Ejecuta una vez `cd ~/jarvis && ./instalar.sh --actualizar`.
+
+### Quitarlo
+
+Al desinstalar se borra lo que puso el instalador y se deja lo que hayas cambiado tú; al final te dice qué queda y cómo quitarlo. Acuérdate de borrar también las claves en la web de cada empresa.

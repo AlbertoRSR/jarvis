@@ -1,0 +1,11 @@
+[Unit]
+Description=Jarvis mira una vez al día si hay una versión nueva
+
+[Timer]
+OnStartupSec=3min
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=45min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

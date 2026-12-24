@@ -196,9 +196,30 @@ First: `cd ~/jarvis && ./instalar.sh --comprobar`. It tells you plainly what wor
 ```bash
 cd ~/jarvis
 ./instalar.sh --comprobar      # is everything all right?
-./instalar.sh --actualizar     # latest version, with your previous answers
+./instalar.sh --actualizar     # latest published version, with your previous answers
 ./instalar.sh                  # change something or add parts
 ./instalar.sh --desinstalar    # remove it
 ```
 
-Updating keeps a copy of every file that changes, and doesn't touch your keys, your `SOUL.md`, your memory or your agents. Removing deletes what the installer put there and leaves anything you changed; at the end it tells you what's left and how to remove it. Remember to delete the keys on each company's website too.
+### Automatic updates
+
+Once a day, Jarvis checks GitHub for a new published version. During installation you choose what it does:
+
+- **Update by itself (recommended).** It tells you afterwards on Telegram, in one sentence.
+- **Tell you first** and wait for your yes.
+
+To change it, tell Jarvis ("ask me before updating") or use the app's icon, **Actualizaciones**. You can also say "update yourself" or "go back to the previous version".
+
+- **It only installs versions signed** with this project's key. Without that signature it doesn't install it and lets you know. It never installs one older than yours.
+- **It doesn't interrupt you:** it waits until you're not talking to it or using the PC, and no task is running.
+- **It leaves your things alone:** your keys, instructions, memory, agents and office stay, and so does any Jarvis file you've changed. The list of files it left is in `propio/instalacion/conservados.txt`, inside `~/.hermes` or `~/.jarvis`.
+- **It can go back:** it keeps a copy, checks that everything responds and, if anything fails, restores the previous version and tells you.
+- **If it needs something from you** (a permission, a key, spending money), it stops and asks.
+
+The Windows app is then built on the server. The PC switches to it overnight, if it's on and idle, or when you ask.
+
+**Did you install Jarvis before this existed?** Run `cd ~/jarvis && ./instalar.sh --actualizar` once.
+
+### Removing it
+
+Removing deletes what the installer put there and leaves anything you changed; at the end it tells you what's left and how to remove it. Remember to delete the keys on each company's website too.
