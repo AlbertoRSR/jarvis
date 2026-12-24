@@ -8,7 +8,9 @@ const $ = id => document.getElementById(id)
 // Quién hay de verdad: con la suscripción de Claude, tus agentes; con Hermes, además, su equipo
 let gente = await window.jarvis.oficina().catch(() => null)
 if (!Array.isArray(gente?.personas)) gente = null
-const office = createOffice($('world'), gente ? { solo: gente.personas.map(p => p.id) } : {})
+const mia = gente?.oficina ?? null
+const leeMia = async () => gente?.ok ? gente.oficina ?? null : undefined   // llega con el tablero
+const office = createOffice($('world'), { mia, ...(gente ? { solo: gente.personas.filter(p => !p.decorativo).map(p => p.id) } : {}) })
 $('loading').remove()
 let fly = null
 
@@ -27,24 +29,24 @@ async function refreshKanban() {
     }
     tableroOk = true; gente = d
     const ST = { trabajando: 'working', bloqueado: 'blocked', reunion: 'meeting' }
-    agentState = Object.fromEntries(d.personas.map(p => [p.id, { state: ST[p.estado] || 'idle', task: p.tarea, name: p.nombre }]))
+    agentState = Object.fromEntries(d.personas.filter(p => !p.decorativo).map(p => [p.id, { state: ST[p.estado] || 'idle', task: p.tarea, name: p.nombre }]))
     office.setAgents(agentState)
     renderAgents()
   } catch (e) { window.jarvis.log('oficina: ' + e) }
 }
 
 // ------------------------------------------------------------------ lista de agentes (solo lectura)
-const LABEL = { idle: 'en la sala', working: 'trabajando', blocked: 'te necesita', meeting: 'en reunión', sin_datos: 'sin datos' }
+const LABEL = { idle: 'en la sala', working: 'trabajando', blocked: 'te necesita', meeting: 'en reunión', sin_datos: 'sin datos', decorativo: 'no trabaja' }
 function renderAgents() {
   const side = $('side'); side.innerHTML = ''
   for (const a of office.list()) {
-    const s = tableroOk ? (agentState[a.key] || { state: 'idle' }) : { state: 'sin_datos' }
+    const s = a.decorativo ? { state: 'decorativo' } : tableroOk ? (agentState[a.key] || { state: 'idle' }) : { state: 'sin_datos' }
     const el = document.createElement('div'); el.className = 'card agent'
     el.innerHTML = '<div class="top" title="Acercar la cámara"><span class="dot"></span><b></b><span class="st"></span></div><div class="task"></div>'
-    el.querySelector('.dot').style.background = (s.state === 'idle' || s.state === 'sin_datos') ? '#2a3a47' : s.state === 'blocked' ? '#ffb547' : s.state === 'meeting' ? '#c9a2ff' : '#5fe3ff'
+    el.querySelector('.dot').style.background = (s.state === 'idle' || s.state === 'sin_datos' || a.decorativo) ? '#2a3a47' : s.state === 'blocked' ? '#ffb547' : s.state === 'meeting' ? '#c9a2ff' : '#5fe3ff'
     el.querySelector('b').textContent = a.name
     const stEl = el.querySelector('.st'); stEl.textContent = LABEL[s.state]; stEl.classList.add(s.state)
-    el.querySelector('.task').textContent = s.state === 'idle' ? 'Sin tareas en marcha' : s.state === 'sin_datos' ? 'No se ha podido leer el tablero' : (s.task || '')
+    el.querySelector('.task').textContent = a.decorativo ? a.role : s.state === 'idle' ? 'Sin tareas en marcha' : s.state === 'sin_datos' ? 'No se ha podido leer el tablero' : (s.task || '')
     el.querySelector('.top').addEventListener('click', () => office.focusAgent(a.key))
     side.appendChild(el)
   }
@@ -126,8 +128,12 @@ function setupMind(f) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) f.saveMemory() })
 }
 
+// La oficina a tu gusto: si cambia lo guardado (se lo has pedido a Jarvis), se vuelve a dibujar.
+for (const a of office.avisosMia) window.jarvis.log('oficina: ' + a)
+setInterval(async () => { const d = await leeMia(); if (d !== undefined && JSON.stringify(d) !== JSON.stringify(mia)) location.reload() }, 8000)
+
 // La mosca, al final y por separado: si falla, la oficina sigue (botón «Seguir a la mosca» desactivado).
-startFly().then(f => { fly = f; setupMind(f) }).catch(e => {
+if (mia?.mosca === false) { document.querySelector('.brain').replaceChildren(); $('followFly').remove() } else startFly().then(f => { fly = f; setupMind(f) }).catch(e => {
   window.jarvis.log('oficina: la mosca no ha podido cargar: ' + (e?.message || e))
   $('bStatus').textContent = 'no disponible'
   $('bDoing').firstChild.textContent = 'La mosca no ha podido cargar'

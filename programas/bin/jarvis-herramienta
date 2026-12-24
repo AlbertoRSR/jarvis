@@ -96,10 +96,11 @@ def main():
         que, por = freno_manos.decidir("pc", a)
         m = complemento("pc-control"); r = f"ERROR: PARA: {por}." + (" Hazlo con las manos (mcp__windows__): ahí se le pregunta." if que == "preguntar" else "") if que != "si" else m.handle(a) if a else json.dumps(m.SCHEMA["parameters"], ensure_ascii=False)
     elif n == "mapa": m = complemento("mapa-documentos"); r = m.handle(a) if a else json.dumps(m.SCHEMA["parameters"], ensure_ascii=False)   # enseñar archivos en la app del PC
+    elif n == "oficina": m = complemento("oficina"); r = m.handle(a) if a else json.dumps(m.SCHEMA["parameters"], ensure_ascii=False)   # cambiar la oficina de la app
     elif n == "chats": r = chats(a)
     elif n == "panel": r = panel(a)
     elif n in ("bienvenida", "agentes"): r = getattr(complemento(n), n)(a)
-    else: r = "ERROR: herramientas: bienvenida, agentes, aviso, pc, mapa, chats, panel"
+    else: r = "ERROR: herramientas: bienvenida, agentes, aviso, pc, mapa, oficina, chats, panel"
     print(r); return 1 if str(r).startswith("ERROR") else 0
 
 

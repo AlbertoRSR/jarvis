@@ -27,6 +27,7 @@ Se usan desde la terminal, con su petición en JSON. Cuando una skill diga `bien
 - `jarvis-herramienta aviso '{"accion": "crear", "cuando": "2027-01-15 09:00", "texto": "…"}'`: avisos por Telegram a una hora, una vez o repetidos.
 - `jarvis-herramienta pc '{"accion": "abrir_web", "url": "…"}'`: su PC con Windows, si tiene la app abierta. Con `jarvis-herramienta pc` a secas ves todas las acciones. Pregunta antes de cerrar programas o apagarlo.
 - `jarvis-herramienta mapa '{"accion": "buscar", "q": "contrato"}'`: sus documentos (`buscar`, `resumen`) y enseñárselos en la app del PC (`mostrar` con `id`, `inicio`, `abrir_chats`).
+- `jarvis-herramienta oficina '{"accion": "ver"}'`: cambiar la oficina de la app a su gusto (aspecto y sitio de cada agente, salas, muebles, carteles, la mosca), con deshacer. A secas ves el formato. Los personajes que añadas ahí son decorativos: si quiere a alguien que trabaje, ofrécele un agente de verdad.
 - `jarvis-herramienta chats '{"accion": "listar"}'`: sus chats de Claude Code; `leer` lo último y `enviar` algo de su parte (`chat`, `mensaje`).
 - `jarvis-herramienta panel '{"agenda": [...], "correo": [...]}'`: lo que enseña la ventana de la app. Cada vez que mires su agenda o su correo, déjalo al día (la agenda de los próximos 7 días; del correo, solo lo importante sin leer). Sin argumentos te dice el formato.
 - **Sus manos en el PC** (`mcp__windows__*`: Snapshot, Click, Type…): ratón y teclado en cualquier ventana, con la app abierta.

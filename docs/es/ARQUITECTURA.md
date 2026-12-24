@@ -345,6 +345,7 @@ Electron 33 para Windows (`hud/app/`, versión en `package.json`). Dependencias:
 | `youtuber` | `youtuber` | — | Resúmenes de YouTube. |
 | `sesiones-claude` | `sesiones_claude` | — | Secretario de chats de Claude Code. |
 | `mapa-documentos` | `mapa_documentos` | — | Mapa de documentos en la app. |
+| `oficina` | `oficina` | — | Cambia la oficina de la app: aspecto, sitios, salas, muebles, carteles y mosca. Lo comprueba y guarda `hud/server/oficina_mia.py` en `~/.config/jarvis/oficina.json` (solo datos, con historial para deshacer); lo dibujan `oficina-mia.js` y `oficina2d.js`. |
 
 Complementos de perfil: `hermes/profiles/disenador/plugins/html-pdf`, `hermes/profiles/economista/plugins/mercado`, `hermes/profiles/mauricio/plugins/{mauricio,mercado}`.
 

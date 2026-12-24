@@ -90,6 +90,21 @@ Left-click shows or hides the window. Right-click opens the menu:
 | `Ctrl+Alt+H` | Claude Code chats |
 | `Ctrl+Alt+O` · `Ctrl+Alt+M` | Office and map |
 
+## Make the office yours
+
+Just ask Jarvis, on Telegram, in the chat or by voice. You'll see it in the app within seconds:
+
+- "Make a room for the shop, with a green floor, and put the invoices agent there."
+- "Give the programmer glasses and a red shirt."
+- "Add a pink sofa and a sign that says Papelería Carmen."
+- "Remove the fly." "Undo that." "Put it back how it was."
+
+You can change how each one looks and where they sit, the names and colours of the rooms, and add up to six new rooms, furniture and signs.
+
+**Agents and characters are different things.** Real agents show up by themselves, with what they're doing. Characters you add for decoration are labelled "decorativo": they don't work or cost anything. If you ask for someone to handle your invoices, Jarvis suggests creating a real agent and waits for your yes.
+
+![A customised office](../img/hud-oficina-mia.png)
+
 ## Full or light
 
 The app has two looks, and **does the same with both**:

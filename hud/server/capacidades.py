@@ -17,6 +17,7 @@ GRUPOS_HERRAMIENTAS = [
     ("Rutinas que me enseñas", "rutinas"),
     ("Tus chats de Claude Code", "sesiones-claude"),
     ("Mapa de documentos", "mapa-documentos"),
+    ("Tu oficina", "oficina"),
 ]
 # Lo que no es una herramienta propia sino una skill o una capacidad de Hermes: con sus frases de ejemplo.
 OTRAS = [
@@ -101,6 +102,7 @@ BONITO = {"abrir_app": "Abrir una aplicación", "abrir_web": "Abrir una web o bu
 
 
 RESUMEN = {  # para las herramientas de una sola ficha: qué hace, dicho a Tony
+    "oficina": "Cambio tu oficina a tu gusto: el aspecto y el sitio de cada uno, personajes de adorno, salas nuevas, muebles, colores, carteles y la mosca. Todo se puede deshacer.",
     "rutinas": "Me enseñas programas: «si te digo X, haz esto», «a las 8 abre esto», «al encender el PC…», con condiciones («si ya hay pestaña de Disney+…») y modos con fin («modo estudio hasta las 8»). Los hago yo solo, al momento.",
     "sesiones-claude": "Hablo con tus chats de Claude Code (el Programador de Jarvis y los que tú configures) y te cuento lo que contestan.",
     "mapa-documentos": "Busco cualquier documento de tus proyectos y te lo enseño en el mapa, o te abro la ventana de chats.",

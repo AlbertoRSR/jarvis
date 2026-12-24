@@ -22,6 +22,15 @@ function dibujo(p) {
     svg('circle', { cx: 62, cy: 32, r: 13, fill: a.piel }), svg('path', { d: 'M49 31 q0-15 13-15 q13 0 13 15 q-5-8-13-8 q-8 0-13 8z', fill: a.pelo }),
     svg('rect', { class: 'mesa', x: 14, y: 64, width: 96, height: 7, fill: '#17303d', stroke: '#2a5566' }), svg('path', { d: 'M22 71v12M102 71v12', stroke: '#2a5566', 'stroke-width': 3 }),
     svg('rect', { x: 78, y: 45, width: 27, height: 18, fill: act ? '#0d3a49' : '#0a1720', stroke: luz, 'stroke-width': 1.5 }))
+  const c = new Set(a.complementos || []), det = a.detalle || '#e8c46b'
+  if (c.has('pelo largo')) s.insertBefore(svg('path', { d: 'M48 30q0-16 14-16q14 0 14 16v18h-28z', fill: a.pelo }), s.firstChild)
+  if (c.has('barba')) s.append(svg('path', { d: 'M50 35q12 6 24 0q0 11-12 11q-12 0-12-11z', fill: a.pelo }))
+  if (c.has('gafas')) s.append(svg('path', { d: 'M53 30h7v6h-7zM64 30h7v6h-7zM60 32h4', fill: 'none', stroke: '#0b1118', 'stroke-width': 1.6 }))
+  if (c.has('boina')) s.append(svg('path', { d: 'M46 24q2-12 18-11q14 1 14 9q-16-4-32 2z', fill: det }))
+  if (c.has('capucha')) s.append(svg('path', { d: 'M48 46q14 9 28 0', fill: 'none', stroke: a.ropa, 'stroke-width': 6 }))
+  if (c.has('bufanda')) s.append(svg('path', { d: 'M50 46q12 6 24 0l-2 6q-10 3-20 0z', fill: det }))
+  if (c.has('chaleco') || c.has('tirantes')) s.append(svg('path', { d: 'M54 47v18M70 47v18', stroke: det, 'stroke-width': c.has('chaleco') ? 5 : 2 }))
+  if (c.has('corbata')) s.append(svg('path', { d: 'M60 46h4l2 12-4 5-4-5z', fill: det }))
   if (act) s.append(svg('path', { d: 'M82 50h14M82 54h18M82 58h10', stroke: '#5fe3ff', 'stroke-width': 1.5 }))
   if (p.estado === 'bloqueado') s.append(svg('circle', { cx: 24, cy: 24, r: 11, fill: '#ffb547' }), Object.assign(svg('text', { x: 24, y: 29, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: '#1a1206' }), { textContent: '?' }))
   return s
@@ -34,16 +43,37 @@ function puesto(p) {
   b.title = p.rol || ''; b.onclick = () => { elegido = elegido === p.id ? null : p.id; lado() }
   return b
 }
+// Muebles y carteles que ha pedido la persona: un dibujo sencillo de cada uno
+const MUEBLE = {
+  mesa: c => [svg('path', { d: 'M4 20h40v5H4zM8 25v13M40 25v13', fill: c, stroke: c, 'stroke-width': 2 })], silla: c => [svg('path', { d: 'M15 6v20h18M15 26v14M33 26v14', fill: 'none', stroke: c, 'stroke-width': 4 })],
+  sofa: c => [svg('path', { d: 'M4 20q0-4 4-4h32q4 0 4 4v16H4zM10 16V9q0-3 3-3h22q3 0 3 3v7', fill: c })], sillon: c => [svg('path', { d: 'M10 20q0-3 4-3h20q4 0 4 3v17H10zM15 17V9q0-3 3-3h12q3 0 3 3v8', fill: c })],
+  planta: c => [svg('path', { d: 'M24 28Q8 22 10 8q14 2 14 20Q24 10 38 6q2 16-14 22', fill: '#3f9a5b' }), svg('path', { d: 'M15 28h18l-3 13H18z', fill: c })],
+  lampara: c => [svg('path', { d: 'M16 18L20 5h8l4 13z', fill: c }), svg('path', { d: 'M24 18v21M16 40h16', stroke: '#7d9dab', 'stroke-width': 2.5 })],
+  estanteria: c => [svg('path', { d: 'M8 5h32v35H8zM8 16h32M8 28h32', fill: 'none', stroke: c, 'stroke-width': 3 }), svg('path', { d: 'M13 8v7M17 8v7M22 9v6M14 20v7M19 19v8M30 20v7M13 31v8M27 32v7M31 31v8', stroke: '#e8c46b', 'stroke-width': 2.5 })],
+  pizarra: c => [svg('path', { d: 'M4 8h40v24H4zM12 32l-4 8M36 32l4 8', fill: c, stroke: '#7d9dab', 'stroke-width': 2 })], alfombra: c => [svg('ellipse', { cx: 24, cy: 30, rx: 21, ry: 9, fill: c })]
+}
+const DE_SERIE = { mesa: '#a7835b', silla: '#6b7a88', sofa: '#3a6ea5', sillon: '#3a6ea5', planta: '#d8d2c4', lampara: '#ffd9a0', estanteria: '#a7835b', pizarra: '#f4f6f7', alfombra: '#7a2e3a' }
+function mueble(m) {
+  if (m.tipo === 'cartel') { const c = el('div', 'cartel', m.texto); if (m.color) { c.style.borderColor = m.color; c.style.color = m.color } return c }
+  const s = svg('svg', { class: 'mueble', viewBox: '0 0 48 44', role: 'img', 'aria-label': m.tipo }, ...(MUEBLE[m.tipo]?.(m.color || DE_SERIE[m.tipo]) || [])); s.append(Object.assign(svg('title', {}), { textContent: `${m.tipo} (número ${m.id})` })); return s
+}
 function salas(d) {
-  if (d.oficina?.salas?.length) return d.oficina.salas.map(s => ({ ...s, gente: d.personas.filter(p => p.sala === s.id) })).filter(s => s.gente.length || s.fija)
-  const en = f => d.personas.filter(f), mercados = new Set(['periodista', 'economista', 'revisor', 'mauricio', 'becario_mauricio'])
-  return [{ nombre: 'Tus agentes', gente: en(p => p.propio) }, { nombre: 'Equipo', gente: en(p => !p.propio && !mercados.has(p.id)) }, { nombre: 'Mercados', gente: en(p => mercados.has(p.id)) }].filter(s => s.gente.length)
+  const o = d.oficina || {}, en = f => d.personas.filter(p => !p.sala && f(p)), mercados = new Set(['periodista', 'economista', 'revisor', 'mauricio', 'becario_mauricio'])
+  const base = [{ nombre: 'Tus agentes', gente: en(p => p.propio) }, { nombre: 'Equipo', gente: en(p => !p.propio && !p.decorativo && !mercados.has(p.id)) },
+    { id: 'mercados', nombre: 'Mercados', gente: en(p => mercados.has(p.id)) }, { nombre: 'Por la oficina', gente: en(p => p.decorativo) }]
+  const mias = [...Object.entries(d.nombres_salas || {}).map(([id, nombre]) => ({ id, nombre })), ...(o.salas || []).map(s => ({ ...s, nueva: true }))].map(s => {
+    const b = base.find(x => x.id === s.id), x = { ...s, ...(o.cambios?.[s.id] || {}) }; if (b) base.splice(base.indexOf(b), 1)
+    return { ...x, gente: [...(b?.gente || []), ...d.personas.filter(p => p.sala === s.id)], muebles: (o.muebles || []).filter(m => m.sala === s.id).sort((a, b) => a.y - b.y || a.x - b.x) }
+  })
+  return [...base.filter(s => s.gente.length), ...mias.filter(s => s.nueva || s.gente.length || s.muebles.length || o.cambios?.[s.id])]
 }
 function plano() {
   const m = $('plano'), mosca = $('mosca'); m.replaceChildren()
   for (const s of salas(datos)) {
     const c = el('section', 'sala'); c.append(el('h2', '', s.nombre)); if (s.color) { c.style.setProperty('--sala', s.color); c.style.setProperty('--sala-t', s.color) }
-    c.append(...s.gente.map(puesto)); m.append(c)
+    if (s.suelo) c.style.background = `color-mix(in srgb, ${s.suelo} 28%, #050d15)`
+    c.append(...s.gente.map(puesto)); if (s.muebles?.length) { const f = el('div', 'muebles'); f.append(...s.muebles.map(mueble)); c.append(f) }
+    m.append(c)
   }
   if (!datos.personas.length) { const n = el('div', 'nota'); n.append('Todavía no trabaja nadie aquí.', el('br'), el('br'), 'Cuando Jarvis cree un agente para ti, aparecerá en su mesa con lo que esté haciendo. Prueba a decirle: ', el('b', '', '«quiero una IA que me lleve las facturas»'), ' o ', el('b', '', '«crea el programador»'), '.'); m.append(n) }
   if (datos.oficina?.mosca !== false) m.append(mosca || crearMosca())

@@ -99,7 +99,9 @@ def datos(equipo_items, equipo_error="", kanban=None):
     gente = [g for g in gente if g["id"] not in propios]
     orden = {"done": 1}
     tareas.sort(key=lambda t: (orden.get(t["status"], 0), -(t.get("until") or t.get("since") or 0)))
-    return {"ok": not equipo_error, "error": equipo_error, "modo": "claude" if MODO_CLAUDE else "hermes", "personas": gente + personas, "tablero": tareas[:80], "at": time.time()}
+    import oficina_mia   # lo que la persona ha cambiado hablando con Jarvis: aspecto, sitio, salas y personajes decorativos
+    todos = gente + personas; mia = oficina_mia.para_la_app(todos)
+    return {"ok": not equipo_error, "error": equipo_error, "modo": "claude" if MODO_CLAUDE else "hermes", **mia, "personas": todos, "tablero": tareas[:80], "at": time.time()}
 
 
 if __name__ == "__main__":

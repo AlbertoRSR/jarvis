@@ -90,6 +90,21 @@ Clic izquierdo, muestra u oculta la ventana. Clic derecho, el menú:
 | `Ctrl+Alt+H` | Chats de Claude Code |
 | `Ctrl+Alt+O` · `Ctrl+Alt+M` | Oficina y mapa |
 
+## Tu oficina, a tu gusto
+
+Pídeselo a Jarvis como te salga, por Telegram, por el chat o por voz. En unos segundos lo ves en la app:
+
+- «Haz una sala para la tienda, con el suelo verde, y pon ahí al de las facturas».
+- «Ponle gafas y una camisa roja al programador».
+- «Pon un sofá rosa y un cartel que diga Papelería Carmen».
+- «Quita la mosca». «Deshaz lo último». «Déjala como venía».
+
+Puedes cambiar el aspecto y el sitio de cada uno, el nombre y los colores de las salas, y añadir hasta seis salas nuevas, muebles y carteles.
+
+**Agentes y personajes no son lo mismo.** Los agentes de verdad aparecen solos, con lo que están haciendo. Los personajes que añadas de adorno llevan escrito «decorativo»: no trabajan ni gastan. Si pides a alguien que lleve las facturas, Jarvis te propone crear un agente de verdad y espera tu sí.
+
+![Una oficina personalizada](../img/hud-oficina-mia.png)
+
 ## Completo o ligero
 
 La app tiene dos aspectos, y **hace lo mismo con los dos**:

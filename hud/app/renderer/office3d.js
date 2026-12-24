@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createFigure, poseWalk, poseStand, poseSit, setArm } from './figura3d.js'
 import { buildTradingRoom } from './salamercados3d.js'
+import { montar as montarMia, rotulo as rotuloMio } from './oficina-mia.js'
 
 // =========================================================================== CÓMO AMPLIAR
 // · Agente nuevo SIN despacho propio: no hay que tocar nada. Si aparece en el Kanban un perfil
@@ -151,7 +152,7 @@ export function createOffice(container, opts = {}) {
   const foosball = []
 
   // ------------------------------------------------------------------ navegación (rejilla de 0,5 m)
-  const CELL = 0.5, NW = 116, NH = 92 // hasta z 46 (sala de mercados)
+  const CELL = 0.5, NW = opts.mia?.salas?.length ? 180 : 116, NH = 92 // hasta z 46 (sala de mercados); más ancha si hay ala nueva (oficina-mia.js)
   const blocked = new Uint8Array(NW * NH)   // paredes + muebles: no se puede pisar
   const wallBlocked = new Uint8Array(NW * NH) // solo paredes: nunca se cruzan
   function block(x1, z1, x2, z2, isWall = false) {
@@ -283,7 +284,7 @@ export function createOffice(container, opts = {}) {
   wall(8, 17, 8, 27, { h: 1.2, color: 0x1d2a35 })
   wall(0, 27, 32, 27, { windows: true, doors: [[0, 8]] }) // de x 32 a 56 la pared sur es la de la sala de mercados
   wall(44, 3, 44, 13); wall(44, 17, 44, 27)                      // separa reuniones/estar de la zona de trabajo
-  wall(56, 3, 56, 27, { windows: true })
+  wall(56, 3, 56, 27, { windows: true, doors: opts.mia?.salas?.length ? [[10.6, 13.4]] : [] }) // con ala nueva, su puerta
   wall(0, 8, 0, 22, { windows: true, doors: [[5.5, 8.5]] })     // puerta principal
   // fachada al pasillo: cristal con puertas
   wall(8, 13, 44, 13, { glass: true, doors: [[4.2, 5.6], [13.2, 14.6], [21.2, 22.6], [29.5, 31.5]] })
@@ -294,6 +295,7 @@ export function createOffice(container, opts = {}) {
 
   // rótulos de puerta (vistos desde el pasillo)
   function sign(text, x, z, ry, color = '#5fe3ff') {
+    if (opts.mia) [text, color] = rotuloMio(opts.mia, text, color)
     const c = canvasTex(512, 96, (g, w, h) => {
       g.fillStyle = '#0a1219'; g.fillRect(0, 0, w, h)
       g.strokeStyle = color; g.lineWidth = 4; g.strokeRect(4, 4, w - 8, h - 8)
@@ -796,6 +798,8 @@ export function createOffice(container, opts = {}) {
   // ------------------------------------------------------------------ personajes 3D
   const SKIN_MATS = {}
   const defs = Object.fromEntries(AGENTS.map(d => [d.key, d]))
+  const MIA = opts.mia ? montarMia(opts.mia, { THREE, scene, box, floor, wall, sign, desk, chair, sofa, armchair, plant, lamp, bookshelf, whiteboard, rug, monitor, canvasTex, blockRot, blocked, NW, NH, cellOf, nearestFree,
+    SEATS, MEETING, IDLE, SPARE, POOLS, defs, lookFor }) : null // lo que la persona ha cambiado (sin eso, la oficina de siempre)
   function makeAgent(key) {
     const def = defs[key], r = { shirt: 0xf3f3f3, pants: 0x2a3340, ...def.look, name: def.name }
     const has = x => (r.extras || []).includes(x)
@@ -838,7 +842,7 @@ export function createOffice(container, opts = {}) {
   // Agente desconocido (p. ej. un perfil nuevo en el Kanban): aspecto automático y mesa libre.
   function ensureAgent(key, name) {
     if (agents[key]) return agents[key]
-    defs[key] = { key, name: name || key.charAt(0).toUpperCase() + key.slice(1), role: 'Especialista', look: lookFor(key) }
+    defs[key] = { key, name: name || key.charAt(0).toUpperCase() + key.slice(1), role: 'Especialista', look: lookFor(key), ...(MIA ? defs[key] : null) }
     const a = agents[key] = makeAgent(key)
     if (!SEATS[key]) { const s = SPARE.find(x => !x.owner); if (s) { s.owner = key; SEATS[key] = s } }
     place(a, { x: 1.2, z: 15, ry: -Math.PI / 2, stand: true }) // entra por la puerta principal
@@ -881,6 +885,7 @@ export function createOffice(container, opts = {}) {
   keys().forEach(k => pickIdle(agents[k], true))
   SPARE.forEach(s => { s.owner = null })
   SPARE[0].owner = 'becario'; SEATS.becario = SPARE[0] // la mesa común del becario de Jarvis
+  MIA?.entrar(ensureAgent)
 
   const meetingSeat = new Map() // silla de reunión de cada agente (el CEO, en la cabecera)
   function targetFor(a) {
@@ -1013,7 +1018,7 @@ export function createOffice(container, opts = {}) {
 
   return {
     agents, setAgents, focusAgent, resetView, camera, controls, stats, scene, THREE, flyTo: (v, d) => flyTo(v, d),
-    addAnimator: fn => animators.push(fn),
+    addAnimator: fn => animators.push(fn), avisosMia: MIA?.avisos || [],
     wallSegments,
     agentRoots: () => keys().map(k => agents[k].root),
     advance: (() => { let mt = 1000; return dt => { mt += dt; for (const k of keys()) animateAgent(agents[k], mt, dt); updateFoos(); for (const f of animators) f(mt, dt) } })(), // sin dibujar (pruebas)
@@ -1026,7 +1031,7 @@ export function createOffice(container, opts = {}) {
       const all = [...Object.entries(SEATS).map(([k, s]) => ['mesa ' + k, s]), ...MEETING.map((s, i) => ['reunión ' + i, s]), ...IDLE.map((s, i) => ['descanso ' + i, s]), ...SPARE.map((s, i) => ['libre ' + i, s]), ...Object.entries(POOLS).flatMap(([n, l]) => l.map((s, i) => [n + ' ' + i, s])), ...Object.entries(WS.coffee).flatMap(([n, s]) => s.x != null ? [['café ' + n, s]] : Object.entries(s).map(([m, q]) => ['recado ' + m, q]))]
       return all.filter(([, s]) => { const [i, j] = nearestFree(...cellOf(s.ax ?? s.x, s.az ?? s.z)); return !seen[j * NW + i] }).map(([n, s]) => `${n} (${(s.ax ?? s.x).toFixed(1)}, ${(s.az ?? s.z).toFixed(1)})`)
     },
-    list: () => keys().map(k => ({ key: k, name: defs[k].name, role: defs[k].role, state: agents[k].state, task: agents[k].task })),
+    list: () => keys().map(k => ({ key: k, name: defs[k].name, role: defs[k].role, decorativo: !!defs[k].decorativo, state: agents[k].state, task: agents[k].task })),
     simulate: secs => { let t = clock.elapsedTime; for (let k = 0; k < secs / 0.05; k++) { t += 0.05; for (const key of keys()) animateAgent(agents[key], t, 0.05) } }, // solo para pruebas
     setJarvisTalking: v => { jarvisTalking = !!v },
     setAutoRotate: v => { controls.autoRotate = !!v },

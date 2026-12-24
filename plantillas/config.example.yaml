@@ -33,6 +33,7 @@ plugins:
     - youtuber
     - sesiones-claude
     - mapa-documentos
+    - oficina                       # cambiar la oficina de la app hablando
     - pc-control
     - autoajuste
     - agentes                       # crea y lleva agentes propios (Claude Code, Codex o Gemini CLI)

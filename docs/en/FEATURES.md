@@ -267,7 +267,7 @@ The Jarvis HUD app (Windows) is Jarvis' window on your PC. It comes in 3D if the
 - its own notice on top of everything when Jarvis is about to use the PC;
 - automatic updates at night or when you ask.
 
-There is a fly in the office: it walks, flies, eats and gets startled. It runs on a few simple rules and uses no AI.
+You customise the office by talking: looks, seats, rooms, furniture, signs and decorative characters, all with undo. There is a fly in the office: it walks, flies, eats and gets startled. It runs on a few simple rules and uses no AI.
 
 ## 16. What each feature needs (external services)
 

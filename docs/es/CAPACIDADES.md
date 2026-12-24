@@ -265,7 +265,7 @@ La app Jarvis HUD (Windows) es la ventana de Jarvis en tu PC. Sale completa, en 
 - un aviso propio por encima de todo cuando Jarvis va a usar el PC;
 - actualización sola por la noche o cuando se lo pides.
 
-En la oficina hay una mosca que anda, vuela, come y se asusta. Funciona con unas reglas sencillas, sin gastar IA.
+La oficina se cambia hablando: aspecto y sitio de cada uno, salas, muebles, carteles y personajes decorativos, todo con deshacer. En la oficina hay una mosca que anda, vuela, come y se asusta. Funciona con unas reglas sencillas, sin gastar IA.
 
 ## 16. Qué necesita cada cosa (servicios externos)
 

@@ -604,7 +604,7 @@ def copiar_claude(cfg):
         for x in ("server", "mobile", "app"):
             for f in (REPO / "hud" / x).rglob("*"):
                 if f.is_file(): pon(f, CASA / "jarvis-hud" / x / f.relative_to(REPO / "hud" / x))
-        for p in ("pc-control", "mapa-documentos"):
+        for p in ("pc-control", "mapa-documentos", "oficina"):
             for f in (REPO / "hermes/plugins" / p).glob("*.*"): pon(f, HC / "plugins" / p / f.name)
         pon(REPO / "programas/sesiones-claude/sesiones.py", CASA / ".local/share/sesiones-claude/sesiones.py"); pon(REPO / "hud/construir-app.sh", CASA / "jarvis-hud/construir-app.sh")
         w = CASA / ".config/jarvis-apps/windows-mcp.json"   # contraseña de las manos: la leen el puente y manos_proxy.py, nunca la IA

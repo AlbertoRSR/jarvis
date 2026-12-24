@@ -165,7 +165,7 @@ fi
 
 # ---------------------------------------------------------------- 4. Complementos
 say "Activando complementos de Jarvis en Hermes"
-for p in hilo-comun recuerdos rutinas pendientes vigilantes-correo youtuber sesiones-claude mapa-documentos pc-control autoajuste agentes bienvenida freno-manos; do
+for p in hilo-comun recuerdos rutinas pendientes vigilantes-correo youtuber sesiones-claude mapa-documentos oficina pc-control autoajuste agentes bienvenida freno-manos; do
   run "$HERMES_BIN" plugins enable "$p" || warn "no se pudo activar $p"
 done
 

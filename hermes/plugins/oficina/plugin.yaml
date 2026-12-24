@@ -1,0 +1,9 @@
+name: oficina
+version: "1.0"
+description: "Cambiar la oficina de la app Jarvis HUD hablando: personajes decorativos, aspecto y sitio de los agentes, salas, muebles, carteles y la mosca. Guarda datos comprobados en ~/.config/jarvis/oficina.json; no crea ni para agentes."
+author: mantenimiento-jarvis
+kind: standalone
+platforms:
+  - linux
+provides_tools:
+  - oficina
