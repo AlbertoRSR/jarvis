@@ -129,7 +129,7 @@ A window on your PC to talk to Jarvis, who can open programs and websites for yo
    ```powershell
    irm https://raw.githubusercontent.com/AlbertoRSR/jarvis/main/hud/instalar-windows.ps1 | iex
    ```
-3. It asks for the server's address and your user and, the first time, your password. Then it leaves a shortcut on your desktop.
+3. It asks for the server's address and your user. The first time it shows a command in yellow: paste it on the server, signed in as your user, and come back. It's a key just for the app. Then it leaves a shortcut on your desktop.
 
 The server must accept SSH connections (`sudo apt install openssh-server`). If the PC and the server aren't in the same house, use [Tailscale](https://tailscale.com/download) on both: it creates a private network without opening ports. With WSL2, install `openssh-server` in Ubuntu too and use `localhost` as the server. Windows may warn that it doesn't know the program, because it isn't signed.
 
@@ -180,7 +180,7 @@ First: `cd ~/jarvis && ./instalar.sh --comprobar`. It tells you plainly what wor
 | "I didn't get the number" when connecting Telegram | Open the bot you just created, press "Start" and type the number exactly |
 | Jarvis doesn't answer | `--comprobar`. Usually it's no credit, a badly copied key or your subscription's limit |
 | With a Claude subscription, he greeted you but doesn't answer | Claude Code is waiting for an answer on its screen. On the server: `jarvis-claude ver`, answer yes and leave with Ctrl+B, then D |
-| The Windows app says "Permission denied (publickey)" | Your server only accepts keys. The installer shows a line starting with `ssh-ed25519`: ask the server's administrator to add it to `~/.ssh/authorized_keys` for your user |
+| The Windows app says "Permission denied (publickey)" | Your server only accepts keys. On the server, signed in as your user, paste the yellow command the installer shows you |
 | He stops answering when you log out | An administrator permission is missing: `sudo loginctl enable-linger YOUR_USER` |
 | He ignores a change in his instructions | Send `/new` on Telegram. With a Claude subscription: `jarvis-claude nuevo` |
 | The app says there's no connection | Is the server on? In PowerShell, `ssh user@server` must get in without asking for a password |

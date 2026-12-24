@@ -126,7 +126,7 @@ Una ventana en tu PC para hablar con Jarvis y que él abra programas y webs. Sin
    ```powershell
    irm https://raw.githubusercontent.com/AlbertoRSR/jarvis/main/hud/instalar-windows.ps1 | iex
    ```
-3. Te pregunta la dirección del servidor y tu usuario, y la primera vez, tu contraseña. Después deja un acceso directo en el escritorio.
+3. Te pregunta la dirección del servidor y tu usuario. La primera vez te enseña una orden en amarillo: pégala en el servidor, dentro de tu usuario, y vuelve. Es una llave solo para la app. Después deja un acceso directo en el escritorio.
 
 El servidor tiene que aceptar conexiones SSH (`sudo apt install openssh-server`). Si el PC y el servidor no están en la misma casa, usa [Tailscale](https://tailscale.com/download) en los dos: crea una red privada sin abrir puertos. Con WSL2, instala también `openssh-server` en Ubuntu y pon `localhost` como servidor. Windows puede avisar de que no conoce el programa, porque no está firmado.
 
@@ -177,7 +177,7 @@ Lo primero: `cd ~/jarvis && ./instalar.sh --comprobar`. Dice en claro qué va y 
 | «No me ha llegado el número» al conectar Telegram | Abre el bot que acabas de crear, pulsa «Iniciar» y escribe el número tal cual |
 | Jarvis no contesta | `--comprobar`. Suele ser falta de saldo, una clave mal copiada o el límite de tu suscripción |
 | Con suscripción de Claude, te saludó pero no contesta | Claude Code espera una respuesta en su pantalla. En el servidor: `jarvis-claude ver`, contesta que sí y sal con Ctrl+B y después D |
-| La app de Windows dice «Permission denied (publickey)» | Tu servidor solo admite llave. El instalador te enseña una línea que empieza por `ssh-ed25519`: que quien administra el servidor la añada a `~/.ssh/authorized_keys` de tu usuario |
+| La app de Windows dice «Permission denied (publickey)» | Tu servidor solo admite llave. Pega en él, dentro de tu usuario, la orden en amarillo que te enseña el instalador |
 | Deja de contestar al cerrar la sesión | Falta un permiso del administrador: `sudo loginctl enable-linger TU_USUARIO` |
 | No hace caso a un cambio en sus instrucciones | Mándale `/new` por Telegram. Con suscripción de Claude: `jarvis-claude nuevo` |
 | La app dice que no hay conexión | ¿Está encendido el servidor? En PowerShell, `ssh usuario@servidor` tiene que entrar sin pedir contraseña |

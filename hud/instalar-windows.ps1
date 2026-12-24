@@ -18,29 +18,32 @@
   if ($servidor -notmatch '^[A-Za-z0-9][A-Za-z0-9._:-]*$' -or $usuario -notmatch '^[a-z_][a-z0-9_.-]*$') { Fallo (T 'Ese nombre no vale.' 'That name is not valid.'); return }
   $destino = "$usuario@$servidor"
 
-  Paso (T '2/5 Llave para entrar sin contraseña' '2/5 Key to sign in without a password')
-  $llave = Join-Path $env:USERPROFILE '.ssh\id_ed25519'
+  Paso (T '2/5 Una llave solo para Jarvis' '2/5 A key just for Jarvis')
+  # Llave propia de la app y sin frase: se conecta sola, sin nadie delante. No toca las llaves que ya tengas.
+  $llave = Join-Path $env:USERPROFILE '.ssh\jarvis_app'
   if (-not (Test-Path $llave)) {
     New-Item -ItemType Directory -Force (Split-Path $llave) | Out-Null
-    cmd /c "`"$dir\ssh-keygen.exe`" -q -t ed25519 -N `"`" -f `"$llave`""
+    cmd /c "`"$dir\ssh-keygen.exe`" -q -t ed25519 -N `"`" -C jarvis-app -f `"$llave`""
   }
-  & $ssh -o BatchMode=yes -o ConnectTimeout=12 -o StrictHostKeyChecking=accept-new $destino 'exit 0' 2>$null
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host (T 'Te va a pedir la contraseña de tu usuario del servidor, solo esta vez (no se ve al escribirla).' "It will ask for your server user's password, just this once (you won't see it as you type).")
-    Write-Host (T 'Si en vez de pedirla sale «Permission denied (publickey)», tu servidor solo deja entrar con llave: pásale esta línea a quien lo administra para que la añada a tu usuario, y repite:' 'If instead you see "Permission denied (publickey)", your server only accepts keys: give this line to its administrator to add to your user, and try again:')
-    $pub = (Get-Content "$llave.pub" -Raw).Trim()
-    Write-Host "  $pub" -ForegroundColor Yellow
-    & $ssh -o StrictHostKeyChecking=accept-new $destino "umask 077; mkdir -p ~/.ssh; grep -qxF '$pub' ~/.ssh/authorized_keys 2>/dev/null || echo '$pub' >> ~/.ssh/authorized_keys"
-    & $ssh -o BatchMode=yes -o ConnectTimeout=12 $destino 'exit 0' 2>$null
-    if ($LASTEXITCODE -ne 0) { Fallo (T "No puedo entrar en $destino. Mira que esté encendido, que tenga SSH y que el usuario sea ese." "I can't sign in to $destino. Check that it's on, that it has SSH and that the user is right."); return }
+  if (-not (Test-Path "$llave.pub")) { Fallo (T 'No he podido crear la llave.' 'I could not create the key.'); return }
+  $pub = (Get-Content "$llave.pub" -Raw).Trim()
+  $con = @('-i', $llave, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=12', '-o', 'StrictHostKeyChecking=accept-new')
+  $poner = "umask 077; mkdir -p ~/.ssh; grep -qxF '$pub' ~/.ssh/authorized_keys 2>/dev/null || echo '$pub' >> ~/.ssh/authorized_keys"
+  function Entra { $ErrorActionPreference = 'Continue'; & $ssh @con $destino 'exit 0' 2>$null; $LASTEXITCODE -eq 0 }
+  while (-not (Entra)) {
+    Write-Host (T "`nEl servidor todavía no conoce esta llave. Copia esta orden entera, pégala en el servidor, dentro de tu usuario ($usuario), y pulsa Intro allí:`n" "`nThe server doesn't know this key yet. Copy this whole command, paste it on the server, signed in as $usuario, and press Enter there:`n")
+    Write-Host $poner -ForegroundColor Yellow
+    $r = Read-Host (T "`nCuando lo hayas hecho, pulsa Intro aquí. (O escribe c para ponerla yo, si sabes la contraseña o la frase con la que entras; x para salir)" "`nWhen done, press Enter here. (Or type c and I'll add it, if you know the password or passphrase you sign in with; x to quit)")
+    if ($r -match '^[xX]') { return }
+    if ($r -match '^[cC]') { & $ssh -o StrictHostKeyChecking=accept-new $destino $poner }
   }
   Write-Host 'OK' -ForegroundColor Green
 
   Paso (T '3/5 Descargar la app de tu servidor' '3/5 Download the app from your server')
-  $puertos = (& $ssh -o BatchMode=yes $destino 'cat ~/.config/jarvis/puertos.env 2>/dev/null') -join "`n"
+  $puertos = (& $ssh @con $destino 'cat ~/.config/jarvis/puertos.env 2>/dev/null') -join "`n"
   $puerto = 8770; if ($puertos -match '(?m)^JARVIS_HUD_PORT=(\d+)') { $puerto = [int]$Matches[1] }
   $zip = Join-Path $env:TEMP 'jarvis-app.zip'
-  & "$dir\scp.exe" -o BatchMode=yes "${destino}:jarvis-hud/jarvis-app.zip" $zip
+  & "$dir\scp.exe" @con "${destino}:jarvis-hud/jarvis-app.zip" $zip
   if ($LASTEXITCODE -ne 0) { Fallo (T 'La app no está preparada en el servidor. Allí, ejecuta:  ~/jarvis-hud/construir-app.sh  y repite.' 'The app is not ready on the server. There, run:  ~/jarvis-hud/construir-app.sh  and try again.'); return }
 
   Paso (T '4/5 Instalar' '4/5 Install')
@@ -54,7 +57,7 @@
   $datos = Join-Path $env:APPDATA 'Jarvis HUD'; New-Item -ItemType Directory -Force $datos | Out-Null
   $cfg = Join-Path $datos 'config.json'; $c = [pscustomobject]@{}
   if (Test-Path $cfg) { Copy-Item $cfg "$cfg.bak" -Force; $c = Get-Content $cfg -Raw | ConvertFrom-Json }
-  foreach ($k in @{ host = $servidor; user = $usuario; remoteBridgePort = $puerto }.GetEnumerator()) { $c | Add-Member -NotePropertyName $k.Key -NotePropertyValue $k.Value -Force }
+  foreach ($k in @{ host = $servidor; user = $usuario; remoteBridgePort = $puerto; identityFile = $llave }.GetEnumerator()) { $c | Add-Member -NotePropertyName $k.Key -NotePropertyValue $k.Value -Force }
   [IO.File]::WriteAllText($cfg, ($c | ConvertTo-Json -Depth 8))   # UTF-8 sin BOM
   $w = New-Object -ComObject WScript.Shell
   foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) { $l = $w.CreateShortcut((Join-Path $d 'Jarvis.lnk')); $l.TargetPath = $exe; $l.WorkingDirectory = $app; $l.Save() }
