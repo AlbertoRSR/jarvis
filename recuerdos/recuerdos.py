@@ -271,12 +271,30 @@ def buscar(c, q, sesion="", hasta=None, k=4, minimo=0.50, excluir=""):
     return _elegir(orden, 3, minimo + 0.05, True) + _elegir(orden, k, minimo, False)
 
 
+def mismo_usuario(cliente, tambien=()):
+    """24/12/2026: ¿el programa que abre esta conexión local es de este usuario de Linux (o de los uid de `tambien`)?
+    127.0.0.1 es común a todos los usuarios del servidor; esto lo dice el núcleo (/proc/net/tcp)."""
+    import socket
+    try:
+        ip, p = cliente[:2]
+        quien = "".join(f"{b:02X}" for b in reversed(socket.inet_aton(ip))) + f":{p:04X}"
+        for l in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+            c = l.split()
+            if c[1] == quien:
+                return int(c[7]) in {os.getuid(), *tambien}
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
 class Peticion(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def do_GET(self):
         if not puertos.mismo_usuario(self.client_address):   # otro usuario del ordenador: no puede leer estos recuerdos
+            self.send_response(403); self.end_headers(); return
+        if not mismo_usuario(self.client_address):   # otro usuario del servidor: no puede leer estos recuerdos
             self.send_response(403); self.end_headers(); return
         u = urlparse(self.path); a = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path != "/buscar":

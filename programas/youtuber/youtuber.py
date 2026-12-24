@@ -35,7 +35,8 @@ LOG = HOME / "proyectos/youtuber/youtuber.log"
 CERROJO = HOME / "proyectos/youtuber/.procesando.lock"
 ENV = HOME / ".hermes/.env"
 PLANTILLA = BASE / "plantilla.html"
-CHROMIUM = "/snap/bin/chromium"
+# 24/12/2026: en el servidor no hay snap; se usa el chromium de Playwright (el más nuevo), el mismo que el periódico
+CHROMIUM = next((str(p) for p in sorted((pathlib.Path.home() / ".cache/ms-playwright").glob("chromium-*/chrome-linux64/chrome"), reverse=True)), "/snap/bin/chromium")
 
 HORA_NOCHE = (1, 0)          # la cola nocturna arranca a la 01:00
 TRAMO = 300                  # segundos por tramo de Gemini

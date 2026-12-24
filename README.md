@@ -6,6 +6,8 @@ Built on top of [Hermes Agent](https://github.com/NousResearch/hermes-agent) (No
 
 > Jarvis was designed and refined day by day by a non-programmer, directing AI coding assistants. Its instructions and most of its code comments are in Spanish (Spain); the installer adapts the owner's name and time zone.
 
+> **First public release.** Tested on clean Linux installs. Not yet tested by real users: Telegram end to end, the Windows app, voice with your own key, and Gemini. If something breaks, [tell us here](https://github.com/AlbertoRSR/jarvis/issues), without pasting keys or personal data.
+
 ---
 
 ## Why Jarvis is different

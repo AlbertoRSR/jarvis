@@ -6,6 +6,8 @@ Funciona sobre [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nou
 
 > Jarvis lo ha diseñado y pulido día a día alguien que no es programador, dirigiendo a asistentes de IA que programan. Sus instrucciones están en español de España; el instalador cambia el nombre del dueño y la zona horaria por los tuyos.
 
+> **Primera versión pública.** Está probada en Linux limpio. Falta por probar con usuarios reales: Telegram de principio a fin, la app en Windows, la voz con clave propia y Gemini. Si algo te falla, [cuéntalo aquí](https://github.com/AlbertoRSR/jarvis/issues) sin pegar claves ni datos personales.
+
 ---
 
 ## Qué tiene de especial

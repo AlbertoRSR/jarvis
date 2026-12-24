@@ -1458,15 +1458,31 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
         ".webmanifest": "application/manifest+json", ".json": "application/json"}
 
 
+def mismo_usuario(cliente, tambien=()):
+    """24/12/2026: ¿el programa que abre esta conexión local es de este usuario de Linux (o de los uid de `tambien`)?
+    127.0.0.1 es común a todos los usuarios del servidor; esto lo dice el núcleo (/proc/net/tcp)."""
+    import socket
+    try:
+        ip, p = cliente[:2]
+        quien = "".join(f"{b:02X}" for b in reversed(socket.inet_aton(ip))) + f":{p:04X}"
+        for l in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+            c = l.split()
+            if c[1] == quien:
+                return int(c[7]) in {os.getuid(), *tambien}
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
 class MobileHandler(Handler):
     ES_MOVIL = True  # el móvil no puede mandar grabaciones
     server_version = "JarvisMobile/0.1"
 
     def _authorized(self) -> bool:
-        # La cabecera de Tailscale la podría escribir cualquier usuario de esta máquina: solo vale si la conexión la abre
+        # La cabecera de Tailscale la podría escribir cualquier usuario del servidor: solo vale si la conexión la abre
         # Tailscale (root) o este mismo usuario.
-        if not puertos.mismo_usuario(self.client_address, (0,)):
-            log.warning("móvil: conexión de otro usuario del ordenador, rechazada"); return False
+        if not mismo_usuario(self.client_address, (0,)):
+            log.warning("móvil: conexión de otro usuario del servidor, rechazada"); return False
         login = self.headers.get("Tailscale-User-Login", "").strip().lower()
         try:
             allowed = {l.strip().lower() for l in ALLOWED_FILE.read_text().splitlines() if l.strip()}

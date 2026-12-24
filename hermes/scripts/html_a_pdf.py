@@ -11,7 +11,9 @@ import sys
 from pathlib import Path
 
 PROYECTOS = (Path.home() / "proyectos").resolve()
-CHROMIUM = "/snap/bin/chromium"
+# 24/12/2026: en el servidor no hay snap; se usa el chromium de Playwright (el más nuevo), el mismo que el periódico
+CHROMIUM = next((str(p) for p in sorted((Path.home() / ".cache/ms-playwright").glob("chromium-*/chrome-linux64/chrome"), reverse=True)),
+                shutil.which("chromium") or "/snap/bin/chromium")
 
 
 def dentro(p):
