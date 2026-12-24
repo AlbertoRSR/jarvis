@@ -86,6 +86,7 @@
   }
 
   window.createCore = function createCore(canvas, op = {}) {
+    if (window.LIGERO) return op.completo ? null : plano(canvas)   // modo ligero: dibujo plano, sin tarjeta gráfica
     let renderer
     try { renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: false, powerPreference: op.completo ? 'high-performance' : 'low-power', premultipliedAlpha: false }) }
     catch (e) { return plano ? plano(canvas) : { setState() {}, setLevel() {}, burst() {}, flujo() {} } }

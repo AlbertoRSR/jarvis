@@ -309,7 +309,9 @@ Electron 33 para Windows (`hud/app/`, versión en `package.json`). Dependencias:
 | `main.js` | Proceso principal: ventana flotante, túnel SSH, contraseña del puente, llamadas al puente, cola de órdenes del PC, actualización automática. |
 | `preload.js` | Puente seguro entre la interfaz y el proceso principal (solo expone funciones concretas). |
 | `pc.js` | Órdenes del PC (nivel 1), con PowerShell fijo; gestos de juego con `SendInput`. |
+| `ligero.js` | Arranque seguro: marca si la app se cerró bien; si no, abre en modo seguro. |
 | `manos.js` | Arranca y vigila Windows-MCP y el segundo túnel. |
+| `manos_puerta.js` | Puerta delante de Windows-MCP: avisa antes de actuar y le hace soltar el ratón y el teclado después de cada acción. Sin ella, Windows-MCP 0.9.1 los retiene sin límite de tiempo. |
 | `discord.js` | Discord por RPC local. |
 | `renderer/hud.js` | Lógica de la interfaz: estados, «Hey Jarvis», conversación, encargos, voz aparcada, colgar. |
 | `renderer/live.js` | Voz en tiempo real por WebRTC (adaptación del cliente de voz de Hermes Desktop). |
@@ -321,7 +323,7 @@ Electron 33 para Windows (`hud/app/`, versión en `package.json`). Dependencias:
 | `renderer/chats.js`, `chats.html` | Ventana de chats de Claude Code. |
 | `renderer/capacidades.js`, `capacidades.html` | «Qué sé hacer»: lo genera el servidor (`hud/server/capacidades.py`) leyendo con `ast`, sin ejecutarlos, el `SCHEMA` y los `EJEMPLOS` de los complementos. Nunca se queda desfasada. |
 | `renderer/office3d.js`, `office-app.js`, `figura3d.js`, `salamercados3d.js`, `office.html` | Oficina 3D. |
-| `renderer/fly3d.js`, `flybrain.js`, `flyworker-glue.js`, `flymap.js`, `brain-app.js`, `lab3d.js`, `brain.html`, `lab.html` | Extras de otro proyecto del autor (una mosca con conectoma real y un laboratorio). Sus datos grandes no están en el repositorio. |
+| `renderer/fly3d.js`, `flybrain.js`, `flyworker-glue.js`, `flymap.js`, `brain-app.js`, `brain.html` | Extras de otro proyecto del autor (una mosca con conectoma real). Sus datos grandes no están en el repositorio. |
 | `renderer/sounds.js` | Sonidos sintetizados con Web Audio. |
 | `fondo/` | Integración opcional con un fondo de pantalla animado (Wallpaper Engine). |
 
@@ -446,7 +448,7 @@ Orientativos; dependen del uso y de los precios de cada proveedor.
 
 - La app es solo para **Windows 11**; el servidor, Linux con systemd de usuario.
 - Varias piezas tienen datos de ejemplo pensados para el autor (chats de `sesiones.py`, proyectos de `documentos.py`, secciones del periódico, cuentas de correo de la skill): hay que adaptarlos.
-- Las extras de la oficina 3D (mosca, laboratorio) necesitan datos que no están en el repositorio.
+- Las extras de la oficina 3D (mosca) necesitan datos que no están en el repositorio.
 - El taller y las misiones necesitan Claude Code instalado y con sesión iniciada; sus scripts están en `mantenimiento/taller/` (se instalan en `~/mantenimiento-jarvis/taller/`).
 - Las tareas programadas de Hermes (rutinas por horario, informe de trading, cola de YouTuber, índice de archivos, vigilante de salud) hay que registrarlas a mano.
 - En Telegram, los cambios de instrucciones no se notan hasta mandar `/new`.

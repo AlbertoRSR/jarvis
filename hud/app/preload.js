@@ -33,12 +33,6 @@ contextBridge.exposeInMainWorld('jarvis', {
   onHabla: fn => ipcRenderer.on('habla', (_e, a) => fn(a)),
   openOffice: () => ipcRenderer.send('office:toggle'),
   closeOffice: () => ipcRenderer.send('office:close'),
-  lab: () => ipcRenderer.invoke('hud:lab'),
-  labRetry: () => ipcRenderer.invoke('hud:lab-retry'),
-  labChat: texto => ipcRenderer.invoke('hud:lab-chat', texto),
-  labAnswer: (id, texto) => ipcRenderer.invoke('hud:lab-answer', id, texto),
-  openLab: () => ipcRenderer.send('lab:toggle'),
-  closeLab: () => ipcRenderer.send('lab:close'),
   flyMemory: { load: id => ipcRenderer.invoke('fly:load', id), save: (id, data) => ipcRenderer.invoke('fly:save', id, data) },
   setTalking: v => ipcRenderer.send('hud:talking', !!v),
   onJarvisTalking: fn => ipcRenderer.on('jarvis-talking', (_e, v) => fn(v)),
@@ -87,6 +81,7 @@ contextBridge.exposeInMainWorld('jarvis', {
     mover: (id, donde) => ipcRenderer.send('paneles:mover', id, donde),
     muelle: rect => ipcRenderer.send('paneles:muelle', rect)
   },
+  efectos: d => ipcRenderer.send('hud:efectos', d),
   raton: sobre => ipcRenderer.send('hud:raton', !!sobre),
   sistema: () => ipcRenderer.invoke('hud:sistema'),
   nucleo: d => ipcRenderer.send('hud:nucleo', d)

@@ -28,7 +28,10 @@ const DEFAULTS = {
   recordTraining: true,        // graba el micro (trozos con voz) para entrenar el oído de Jarvis
   pcJarvis: true,              // Jarvis puede usar este PC (nivel 1: abrir apps, webs, teclear, atajos, volumen)
   sounds: true,
-  autostart: true,
+  autostart: false,            // solo si la persona lo activa
+  efectos3d: false,            // de serie, modo ligero: sin 3D ni aceleración de gráficos
+  overlay: false,              // hacerse pequeño encima de juegos y vídeos a pantalla completa
+  juegos: false,               // vigilar qué juegos se abren y leer la biblioteca de las tiendas
   pinned: false,
   anchor: null
 }
@@ -54,6 +57,24 @@ function loadConfig() {
   }
 }
 const cfg = loadConfig()
+// Arranque seguro: solo cuenta la primera copia (una segunda se cierra enseguida y no debe tocar la marca)
+const PRIMERA = app.requestSingleInstanceLock()
+const seguro = PRIMERA ? require('./ligero').sesion(userDir, app) : { mal: false, bien() {} }
+const LIGERO = cfg.efectos3d !== true || seguro.mal
+if (seguro.mal && cfg.efectos3d) { cfg.efectos3d = false; try { fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2)) } catch { /* nada */ } }   // si se bloqueó con el 3D puesto, se quita
+if (LIGERO) {   // sin tocar la tarjeta gráfica: ni aceleración, ni WebGL (ninguna página puede crear 3D), ni 3D por software
+  app.disableHardwareAcceleration(); for (const x of ['disable-3d-apis', 'disable-software-rasterizer']) app.commandLine.appendSwitch(x)
+}
+function pide3d(que) {
+  dialog.showMessageBox({ type: 'info', title: 'Jarvis', message: `${que} necesita los efectos 3D`, detail: 'Están apagados para que el ordenador vaya ligero. Con una gráfica sencilla pueden ir lentos o llegar a bloquear Windows. La app se reinicia al cambiarlos, y se apagan en el icono de Jarvis, junto al reloj.', buttons: ['Dejarlo así', 'Activar y reiniciar'], defaultId: 0, cancelId: 0 })
+    .then(r => { if (r.response === 1) cambiar3d(true) }).catch(() => {})
+}
+function cambiar3d(si, porque = '') { cfg.efectos3d = si; cfg.aviso3d = porque; try { fs.writeFileSync(configPath, JSON.stringify(cfg, null, 2)) } catch { /* se queda como estaba */ } log('efectos 3D: ' + (si ? 'sí' : 'no')); reiniciaApp() }
+function reiniciaApp() {   // antes de volver a abrirse, se cierran sus programas de apoyo: si no, el túnel viejo se queda con el puerto
+  quitting = true; seguro.bien()
+  try { tunnel?.kill() } catch { /* ya cerrado */ } try { require('./manos').parar() } catch { /* nada */ } try { require('./pc').parar() } catch { /* nada */ }
+  setTimeout(() => { app.relaunch({ args: process.argv.slice(1).filter(a => a !== '--al-encender') }); app.exit(0) }, 800)
+}
 let saveTimer = null
 function saveConfig() {
   clearTimeout(saveTimer)
@@ -61,7 +82,7 @@ function saveConfig() {
 }
 function applyAutostart() {
   if (process.platform !== 'win32' || !app.isPackaged) return
-  app.setLoginItemSettings({ openAtLogin: !!cfg.autostart, path: process.execPath })
+  app.setLoginItemSettings({ openAtLogin: !!cfg.autostart, path: process.execPath, args: ['--al-encender'] })
 }
 
 function log(...parts) {
@@ -150,6 +171,7 @@ function bridge(method, route, body, timeoutMs = 30000) {
   })
 }
 
+let fallosCon = 0
 async function connectLoop() {
   while (!quitting) {
     try {
@@ -162,7 +184,8 @@ async function connectLoop() {
       send('status', { link: 'down', detail: String(e.message || e).slice(0, 160) })
       if (/Permission denied|contraseña/.test(String(e.message))) token = ''
     }
-    await new Promise(r => setTimeout(r, !tunnelUp ? 4000 : talking ? 8000 : 30000))
+    fallosCon = tunnelUp ? 0 : fallosCon + 1   // sin conexión, cada vez más espaciado: de 4 s a 1 min
+    await new Promise(r => setTimeout(r, !tunnelUp ? Math.min(60000, 4000 * 2 ** Math.min(4, Math.max(0, fallosCon - 3))) : talking ? 8000 : 30000))
   }
 }
 
@@ -220,7 +243,7 @@ function placeWindow(newMode) {
   if (newMode === 'grande') { // 1.0.0: todo el ordenador, transparente encima, por encima de todo
     if (mode !== 'grande') { const b0 = win.getBounds(); anchor = { right: b0.x + b0.width, bottom: b0.y + b0.height } }
     const d = screen.getDisplayNearestPoint(anchor ? { x: anchor.right - 10, y: anchor.bottom - 10 } : screen.getCursorScreenPoint())
-    mode = 'grande'; win.setResizable(false); win.setAlwaysOnTop(true, 'screen-saver'); win.setBounds(d.bounds); win.focus()
+    mode = 'grande'; win.setResizable(false); win.setAlwaysOnTop(true, 'screen-saver'); win.setBounds(LIGERO ? d.workArea : d.bounds); win.focus()
     return
   }
   if (mode === 'grande') { win.setIgnoreMouseEvents(false); win.setAlwaysOnTop(true, 'floating'); mode = 'saliendo' }
@@ -251,6 +274,7 @@ function toggleOffice() {
   abrirOficina()
 }
 function abrirOficina() {
+  if (LIGERO) { pide3d('La oficina'); return }
   if (officeWin && !officeWin.isDestroyed()) { if (officeWin instanceof Acoplado) officeWin.show(); else alFrente(officeWin); return }
   officeWin = ventana({ fullscreen: true, backgroundColor: '#04070c', title: 'Oficina de Jarvis' }, 'office.html', 'oficina', 'oficina')
   officeWin.on('closed', () => { officeWin = null; log('oficina: cerrada'); if (brainWin && !brainWin.isDestroyed()) brainWin.close(); panelesCambian() })
@@ -408,6 +432,7 @@ ipcMain.handle('hud:sistema', () => {
   return { cpu: Math.max(0, Math.min(100, cpu)), ram: Math.round(100 * (1 - os.freemem() / os.totalmem())) }
 })
 function abrirMapa() {
+  if (LIGERO) { pide3d('El mapa de documentos'); return null }
   if (mapaWin && !mapaWin.isDestroyed()) { if (mapaWin instanceof Acoplado) mapaWin.show(); else alFrente(mapaWin); return false }
   mapaWin = ventana({ fullscreen: true, title: 'Mapa de documentos' }, 'mapa.html', 'mapa', 'mapa')
   mapaWin.on('closed', () => { mapaWin = null; mapaPendiente = [] })
@@ -457,7 +482,9 @@ function procesarOrdenes(r) {
   for (const c of r.comandos || []) {
     log('orden de Jarvis: ' + JSON.stringify(c).slice(0, 160))
     if (c.tipo === 'mapa') {
-      if (abrirMapa()) mapaPendiente.push(c)
+      const nuevo = abrirMapa()
+      if (nuevo === null) continue   // modo ligero: ya se le ha ofrecido activarlo
+      if (nuevo) mapaPendiente.push(c)
       else mapaWin.webContents.send('mapa:orden', c)
     } else if (c.tipo === 'chats') abrirChats(c.chat)
     else if (c.tipo === 'pc') ejecutarPC(c)
@@ -479,11 +506,10 @@ function avisoChat(c) { // se contesta por la vía por la que preguntó: si fue 
 const pc = require('./pc')
 const responder = (c, r) => bridge('POST', '/app/resultado', { id: c.id, ...r }, 10000).catch(() => {})
 // ---- 0.9.20: apagar, reiniciar o suspender con cuenta atrás (60 s) que se cancela («Jarvis, cancela»)
-let apagadoT = null, apagadoAviso = null, labPausa = false
+let apagadoT = null, apagadoAviso = null
 function ordenApagar(a) {
   const modo = ['apagar', 'reiniciar', 'suspender'].includes(a.modo) ? a.modo : 'apagar'
   const seg = Math.max(10, Math.min(600, Number(a.segundos) || 60))
-  if (labActivos > 0 && !a.forzar) return { ok: false, detalle: `Hay ${labActivos} simulación(es) del Equipo Full en marcha en este PC: si ${modo === 'suspender' ? 'lo suspendo' : 'lo apago'}, se pierden. Pregúntale a Tony y repite con forzar=true si quiere igualmente.`, datos: { simulaciones: labActivos } }
   clearInterval(apagadoAviso); clearTimeout(apagadoT)
   const fin = Date.now() + seg * 1000, verbo = { apagar: 'Apago', reiniciar: 'Reinicio', suspender: 'Suspendo' }[modo]
   avisoGrande(`${verbo} el PC en ${seg} s. Di «Jarvis, cancela» para pararlo.`)
@@ -521,7 +547,7 @@ function avisoGrande(texto, interrumpir = false) { // interrumpir: se pone delan
   if (overlay && overlay.exclusiva) avisoEnJuego(texto)
   const d = screen.getPrimaryDisplay(), ancho = Math.min(760, d.workArea.width - 40)
   const w = new BrowserWindow({ width: ancho, height: 120, x: d.bounds.x + Math.round((d.bounds.width - ancho) / 2), y: d.bounds.y + 24,
-    frame: false, transparent: true, resizable: false, movable: false, focusable: interrumpir, skipTaskbar: !interrumpir, alwaysOnTop: true, show: false,
+    frame: false, transparent: !LIGERO, backgroundColor: LIGERO ? '#030c14' : '#00000000', resizable: false, movable: false, focusable: interrumpir, skipTaskbar: !interrumpir, alwaysOnTop: true, show: false,
     webPreferences: { javascript: false, sandbox: true } })
   w.setAlwaysOnTop(true, 'screen-saver'); w.setVisibleOnAllWorkspaces(true); if (!interrumpir) w.setIgnoreMouseEvents(true)
   const encima = setInterval(() => { try { if (w.isDestroyed()) return clearInterval(encima); w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop() } catch { clearInterval(encima) } }, 1000) // 1.4: que no lo tape la pantalla completa
@@ -545,7 +571,7 @@ function marcaPC(segundos) {
   try {
     if (segundos > 0 && (!marcaWin || marcaWin.isDestroyed())) {
       const d = screen.getPrimaryDisplay(), ancho = 236, alto = 34
-      marcaWin = new BrowserWindow({ width: ancho, height: alto, x: d.bounds.x + d.bounds.width - ancho - 14, y: d.bounds.y + 10, frame: false, transparent: true,
+      marcaWin = new BrowserWindow({ width: ancho, height: alto, x: d.bounds.x + d.bounds.width - ancho - 14, y: d.bounds.y + 10, frame: false, transparent: !LIGERO, backgroundColor: LIGERO ? '#030c14' : '#00000000',
         resizable: false, movable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, show: false, hasShadow: false, webPreferences: { javascript: false, sandbox: true } })
       marcaWin.setAlwaysOnTop(true, 'screen-saver'); marcaWin.setVisibleOnAllWorkspaces(true); marcaWin.setIgnoreMouseEvents(true)
       const html = `<!doctype html><meta charset="utf-8"><style>@keyframes l{50%{opacity:.35}}</style><body style="margin:0;background:transparent;font-family:'Segoe UI',system-ui">
@@ -564,6 +590,7 @@ function marcaPC(segundos) {
 }
 function ordenNotificar(c) {
   const texto = String(c.args?.texto || '').slice(0, 300)
+  if (/con el ratón y el teclado/.test(texto)) ultAvisoManos = Date.now()   // ya avisa el servidor: no dos veces
   try { avisoGrande(texto, !!c.args?.interrumpir); responder(c, { ok: true, detalle: 'aviso mostrado' }) }
   catch (e) { try { new Notification({ title: 'Jarvis', body: texto, icon: trayIcon() }).show(); responder(c, { ok: true, detalle: 'aviso de Windows' }) } catch (e2) { responder(c, { ok: false, detalle: String(e2.message || e2) }) } }
 }
@@ -584,7 +611,7 @@ let partida = null, partidasOcupado = false
 const MODO_JUEGO_F = () => path.join(app.getPath('userData'), 'modo-juego.json')
 const nombreJuego = j => j.juego || j.nombre
 async function vueltaPartidas() {
-  if (partidasOcupado || cfg.pcJarvis === false || process.platform !== 'win32') return
+  if (partidasOcupado || seguro.mal || cfg.pcJarvis === false || (cfg.juegos !== true && !vigilando) || process.platform !== 'win32') return
   partidasOcupado = true
   try {
     const js = await pc.juegosAbiertos()
@@ -709,7 +736,7 @@ setTimeout(async () => { // al arrancar: si la app se cerró a mitad de partida 
   // 1.3: la biblioteca (y la cuenta de Steam) al servidor al arrancar y cada 30 min: avisos de actualizaciones,
   // recomendaciones y la lista de deseados de Steam. Sin jugar no cuesta nada (son listas que ya tiene cada tienda).
   const enviarBiblioteca = async () => {
-    if (cfg.pcJarvis === false || process.platform !== 'win32') return
+    if (cfg.pcJarvis === false || cfg.juegos !== true || seguro.mal || process.platform !== 'win32') return
     try {
       const [bib, steamid] = await Promise.all([pc.biblioteca(true), pc.steamId()])
       await bridge('POST', '/app/biblioteca', { steamid, juegos: bib.map(j => ({ nombre: j.nombre, tienda: j.tienda, id: j.id, actualizar: !!j.actualizar })) }, 20000)
@@ -721,11 +748,12 @@ setTimeout(async () => { // al arrancar: si la app se cerró a mitad de partida 
 // Jarvis. Entonces Jarvis se hace pequeño en la esquina de ESA pantalla, deja pasar los clics, no se agranda y se vuelve
 // a poner encima cada 2 s; los avisos también. Con un juego en exclusiva (Direct3D) los avisos van además DENTRO del juego
 // (capa de RivaTuner). Al salir de la pantalla completa, todo como estaba.
-let overlay = null, overlayEncima = null
+let overlay = null, overlayEncima = null, overlayMirando = false
 const NO_PANTALLA = /^(explorer|jarvis hud|shellexperiencehost|searchhost|startmenuexperiencehost|lockapp|textinputhost|applicationframehost)$/i
 async function vueltaOverlay() {
-  if (!win || win.isDestroyed() || process.platform !== 'win32' || cfg.overlay === false) return
-  const f = await pc.pantallaCompleta()
+  if (!win || win.isDestroyed() || process.platform !== 'win32' || cfg.overlay !== true || seguro.mal || overlayMirando) return
+  overlayMirando = true   // de una en una: en un PC lento se amontonaban, y cada una que caducaba arrancaba otro PowerShell
+  const f = await pc.pantallaCompleta().finally(() => { overlayMirando = false })
   if (f.estado == null) return
   const d = screen.getDisplayMatching({ x: f.x || 0, y: f.y || 0, width: Math.max(1, f.w || 1), height: Math.max(1, f.h || 1) })
   const cubre = f.w >= d.bounds.width && f.h >= d.bounds.height
@@ -757,10 +785,15 @@ function salirOverlay() {
 setInterval(() => { vueltaOverlay().catch(() => {}) }, 2000)
 
 // Al conectar con el servidor: ¿sigue el modo estudio? y, si el PC acaba de encenderse, el evento «arranque» (saludo)
-let arranqueEnviado = false
+let arranqueEnviado = false, ultAvisoManos = 0
+// Antes de coger el ratón y el teclado, siempre se avisa en pantalla (una vez por racha de 3 minutos) y se deja leer.
+async function avisoManos() {
+  const ya = Date.now() - ultAvisoManos < 180000; ultAvisoManos = Date.now(); marcaPC(12)
+  if (!ya) { avisoGrande('Voy a manejar tu ordenador con el ratón y el teclado. Si mueves el ratón, me paro. Si algo se atasca: Ctrl+Alt+Mayús+Retroceso.'); await new Promise(r => setTimeout(r, 2000)) }
+}
 let manosArrancadas = false
 async function alConectar() {
-  if (!manosArrancadas) { manosArrancadas = true; require('./manos').arrancar({ bridge, log, cfg, sshPath, sshBaseArgs }).catch(e => log('manos: ' + e.message)) }
+  if (!manosArrancadas && !seguro.mal) { manosArrancadas = true; require('./manos').arrancar({ bridge, log, cfg, sshPath, sshBaseArgs, avisar: avisoManos }).catch(e => log('manos: ' + e.message)) }
   bridge('GET', '/app/vigilancia', null, 10000).then(v => { if (v && v.activo !== vigilando) vigilarJuegos(!!v.activo) }).catch(() => {})
   if (arranqueEnviado || os.uptime() > 15 * 60) return
   arranqueEnviado = true
@@ -791,12 +824,7 @@ async function ejecutarPCAhora(c) {
     let r; try { r = await require('./discord').hacer(c.args || {}, bridge, log) } catch (e) { r = { ok: false, detalle: 'Discord: ' + String(e.message || e).slice(0, 250) } }
     log(`discord: ${c.args?.que} → ${r.ok ? 'ok' : 'no'} ${r.detalle}`); return responder(c, r)
   }
-  if (c.accion === 'simulaciones') { // 0.9.20: pausar/reanudar las simulaciones del Equipo Full en este PC (modo juego)
-    const q = c.args?.que
-    if (q === 'pausar') labPausa = true; else if (q === 'reanudar') labPausa = false
-    if (q === 'pausar' || q === 'reanudar') labHijos.forEach(pid => labPrioridad(pid, true)) // las que siguen, a prioridad mínima
-    return responder(c, { ok: true, detalle: `${labPausa ? 'Simulaciones en pausa (no empiezan nuevas)' : 'Simulaciones activas'}; ${labActivos} en marcha ahora`, datos: { en_marcha: labActivos, pausa: labPausa } })
-  }
+  if (seguro.mal) return responder(c, { ok: false, detalle: 'La app está en modo seguro porque la última vez no se cerró bien: ahora no puedo usar este ordenador. La persona puede volver al modo normal desde el icono de Jarvis, junto al reloj.' })
   if (c.accion === 'apagar') return responder(c, ordenApagar(c.args || {}))
   if (c.accion === 'cancelar_apagado') return responder(c, cancelarApagado())
   if (c.accion === 'hud') { // 1.0.0: «ponte en grande», «abre el mapa aquí dentro / en otra ventana»
@@ -824,7 +852,7 @@ async function ejecutarPCAhora(c) {
 }
 bucleDeOrdenes()
 app.on('will-quit', () => { try { pc.parar() } catch { /* nada */ } try { require('./manos').parar() } catch { /* nada */ } })
-setTimeout(() => { if (cfg.pcJarvis !== false) pc.calentar() }, 5000) // PowerShell abierto y apps en memoria antes de la 1.ª orden
+setTimeout(() => { if (cfg.pcJarvis !== false && !LIGERO) pc.calentar() }, 5000) // PowerShell abierto y apps en memoria antes de la 1.ª orden
 const enc = encodeURIComponent
 const fallo = e => ({ error: String(e.message || e).slice(0, 300) })
 ipcMain.handle('docs:lista', (_e, id, p) => bridge('GET', `/docs/lista?id=${enc(id)}&p=${p | 0}`, null, 20000).catch(fallo))
@@ -887,109 +915,6 @@ ipcMain.on('capacidades:toggle', () => toggleCapacidades())
 ipcMain.on('capacidades:close', () => { if (capWin && !capWin.isDestroyed()) capWin.close() })
 ipcMain.on('chats:close', () => { if (chatsWin && !chatsWin.isDestroyed()) chatsWin.close() })
 
-// ---------------------------------------------------------------- laboratorio 3D del Equipo Full (ventana aparte, solo a mano)
-let labWin = null
-function toggleLab() {
-  if (labWin && !labWin.isDestroyed()) { labWin.close(); return }
-  labWin = new BrowserWindow({
-    fullscreen: true, frame: false, backgroundColor: '#04070c', title: 'Laboratorio de Jarvis', icon: trayIcon(), show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
-  })
-  labWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  labWin.webContents.on('will-navigate', e => e.preventDefault())
-  labWin.once('ready-to-show', () => labWin.show())
-  labWin.on('closed', () => { labWin = null; log('laboratorio: cerrado') })
-  labWin.loadURL(`http://127.0.0.1:${uiPort}/lab.html`)
-  log('laboratorio: abierto')
-}
-
-// ---------------------------------------------------------------- simulaciones del laboratorio en este PC
-// El banco del Equipo Full manda trabajos al servidor; si este PC está conectado, los recoge (varios a la vez), los corre con el
-// Node de Electron dentro de una COPIA local de los archivos (espejo) y con el modelo de permisos de Node: solo puede leer y escribir
-// dentro del espejo, sin abrir otros programas. Devuelve la salida y los archivos que escribió. Se apaga en el menú de la bandeja.
-const LAB_DIR = () => path.join(app.getPath('userData'), 'laboratorio'), LAB_ESP = () => path.join(LAB_DIR(), 'espejo')
-const LAB_MAX = Math.max(1, os.cpus().length - 2)
-// Simulaciones sin tirones (03/12): los trabajos corren con prioridad baja y, mientras Tony usa el PC
-// (teclado o ratón en los últimos 2 min), solo se cogen trabajos nuevos hasta LAB_MAX_USO (la mitad de los
-// núcleos físicos, deja libres los demás). Los que ya corren no se cortan: terminan (mediana ~1 min).
-const LAB_MAX_USO = Math.max(1, Math.floor(os.cpus().length / 4) + 2)
-const LAB_INACTIVO_S = 120
-const labHijos = new Set()
-function labEnUso() { try { return powerMonitor.getSystemIdleTime() < LAB_INACTIVO_S } catch { return false } }
-function labPrioridad(pid, enUso) {
-  try { os.setPriority(pid, enUso ? os.constants.priority.PRIORITY_LOW : os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* ya terminó */ }
-}
-let labUsoAntes = null
-function labAjustar() { // en uso → Idle; PC libre → BelowNormal (nunca Normal)
-  const u = labEnUso(); if (u === labUsoAntes) return u
-  labUsoAntes = u; for (const pid of labHijos) labPrioridad(pid, u)
-  log(`laboratorio-pc: ${u ? 'PC en uso → prioridad Idle y máx. ' + LAB_MAX_USO : 'PC libre → prioridad BelowNormal y máx. ' + LAB_MAX} trabajos`)
-  return u
-}
-let labActivos = 0, labFlag = null, labProbado = false, labShas = null, labSyncP = null
-function labOn() { return cfg.labPc !== false }
-async function labProbar() { // ¿funciona el modelo de permisos? Si no, NO se corre nada (nunca sin protección)
-  labProbado = true; const esp = LAB_ESP(); fs.mkdirSync(esp, { recursive: true })
-  const prueba = path.join(esp, '.prueba-permisos.js')
-  fs.writeFileSync(prueba, "const fs=require('fs');let ok=0;try{fs.readFileSync(process.execPath);}catch(e){if(e.code==='ERR_ACCESS_DENIED')ok=1}try{require('child_process').execSync('echo x')}catch(e){ok+=e.code==='ERR_ACCESS_DENIED'?1:0}console.log(ok===2?'PERMISOS_OK':'PERMISOS_MAL')")
-  for (const f of ['--permission', '--experimental-permission']) {
-    const out = await new Promise(res => { let o = ''; const c = fork(prueba, [], { execPath: process.execPath, execArgv: [f, `--allow-fs-read=${esp}${path.sep}*`], env: { ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
-      c.stdout.on('data', d => { o += d }); c.stderr.on('data', d => { o += d }); const t = setTimeout(() => c.kill(), 20000); c.on('exit', () => { clearTimeout(t); res(o) }); c.on('error', () => res(o)) })
-    if (out.includes('PERMISOS_OK')) { labFlag = f; log('laboratorio-pc: permisos OK con ' + f + ' · núcleos para simular: ' + LAB_MAX); return }
-  }
-  log('laboratorio-pc: el modelo de permisos de Node no funciona aquí; NO se simulará en este PC')
-}
-async function labSync() { // trae solo los archivos que han cambiado (comparando su huella sha256)
-  if (labSyncP) return labSyncP
-  labSyncP = (async () => {
-    const esp = LAB_ESP(), shaF = path.join(esp, '.shas.json')
-    if (!labShas) { try { labShas = JSON.parse(fs.readFileSync(shaF, 'utf8')) } catch { labShas = {} } }
-    const m = await bridge('GET', '/lab/pc/manifiesto', null, 60000); let n = 0
-    for (const [rel, info] of Object.entries(m.archivos || {})) {
-      if (labShas[rel] === info.sha) continue
-      const a = await bridge('GET', '/lab/pc/archivo?ruta=' + encodeURIComponent(rel), null, 300000)
-      if (!a.ok) continue
-      const buf = Buffer.from(a.b64, 'base64'); if (crypto.createHash('sha256').update(buf).digest('hex') !== info.sha) continue
-      const dst = path.join(esp, ...rel.split('/')); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, buf); labShas[rel] = info.sha; n++
-    }
-    fs.copyFileSync(path.join(__dirname, 'assets', 'lab-mapa.js'), path.join(esp, '.mapa.js'))
-    fs.writeFileSync(shaF, JSON.stringify(labShas)); if (n) log(`laboratorio-pc: ${n} archivos actualizados`)
-  })().finally(() => { labSyncP = null })
-  return labSyncP
-}
-function labCorrer(j) {
-  labActivos++; const esp = LAB_ESP(), t0 = Date.now(), lista = path.join(esp, '.trabajos', j.id + '.json'); fs.mkdirSync(path.dirname(lista), { recursive: true })
-  const script = path.join(esp, ...j.script.split('/')), cwd = path.join(esp, ...(j.cwd || path.posix.dirname(j.script)).split('/'))
-  const env = { ...(j.env || {}), ELECTRON_RUN_AS_NODE: '1', LAB_ESPEJO: esp, LAB_ESCRITOS: lista, SystemRoot: process.env.SystemRoot || '' }
-  let salida = '', error = '', fin = false
-  const c = fork(script, [], { execPath: process.execPath, cwd: fs.existsSync(cwd) ? cwd : esp, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    execArgv: [labFlag, `--allow-fs-read=${esp}${path.sep}*`, `--allow-fs-write=${esp}${path.sep}*`, '-r', path.join(esp, '.mapa.js'), '--max-old-space-size=4096'] })
-  if (c.pid) { labHijos.add(c.pid); labPrioridad(c.pid, labEnUso()) }
-  c.stdout.on('data', d => { if (salida.length < 3e6) salida += d }); c.stderr.on('data', d => { if (error.length < 1e6) error += d })
-  const tope = setTimeout(() => { error += '\n[pc] tiempo máximo (3 h) agotado'; c.kill() }, 3 * 3600e3)
-  const acaba = async codigo => { if (fin) return; fin = true; clearTimeout(tope)
-    const archivos = {}; try { for (const f of JSON.parse(fs.readFileSync(lista, 'utf8'))) { const rel = path.relative(esp, f); if (!rel.startsWith('..') && fs.existsSync(f) && fs.statSync(f).size < 40e6) archivos[rel.split(path.sep).join('/')] = fs.readFileSync(f).toString('base64') } } catch { /* sin lista */ }
-    for (let k = 0; k < 5; k++) { try { await bridge('POST', '/lab/pc/resultado', { id: j.id, codigo, salida, error, segundos: Math.round((Date.now() - t0) / 1000), archivos, equipo: `${os.cpus()[0]?.model || ''} · ${os.cpus().length} núcleos` }, 120000); break } catch (e) { log('laboratorio-pc: no se pudo devolver ' + j.id + ': ' + e.message); await new Promise(r => setTimeout(r, 10000)) } }
-    labHijos.delete(c.pid); labActivos--; log(`laboratorio-pc: ${j.id} terminado (${codigo}) en ${Math.round((Date.now() - t0) / 1000)} s`) }
-  c.on('exit', code => acaba(code ?? 1)); c.on('error', e => { error += '\n[pc] ' + e.message; acaba(1) })
-}
-async function labLoop() {
-  await new Promise(r => setTimeout(r, 15000))
-  while (!quitting) {
-    try {
-      if (labOn() && tunnelUp && token) {
-        if (!labProbado) await labProbar()
-        if (labFlag) {
-          const libres = labPausa ? 0 : Math.max(0, (labAjustar() ? LAB_MAX_USO : LAB_MAX) - labActivos) // 0.9.20: modo juego = sin trabajos nuevos
-          const r = await bridge('GET', `/lab/pc/trabajo?nucleos=${os.cpus().length}&libres=${libres}&activos=${labActivos}${libres > 0 ? '' : '&solo_latido=1'}`, null, 20000)
-          if (r.trabajo) { await labSync(); labCorrer(r.trabajo); continue }
-        }
-      }
-    } catch (e) { /* sin conexión: se reintenta */ }
-    await new Promise(r => setTimeout(r, 4000))
-  }
-}
-
 // ---------------------------------------------------------------- ventana del cerebro de la mosca (E3.0)
 // Ventana aparte encima de la oficina (hija suya). El cerebro vive en la oficina (hilo de la mosca): se conectan con
 // un MessageChannel directo entre las dos páginas, sin pasar cada fotograma por aquí.
@@ -1034,34 +959,42 @@ function trayIcon() {
 async function createWindow() {
   const port = await startUiServer(); uiPort = port
   win = new BrowserWindow({
-    width: SIZES.compact.w, height: SIZES.compact.h, frame: false, transparent: true, resizable: false,
-    alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, backgroundColor: '#00000000',
+    width: SIZES.compact.w, height: SIZES.compact.h, frame: false, transparent: !LIGERO, resizable: false,
+    alwaysOnTop: !LIGERO, skipTaskbar: !LIGERO, hasShadow: false, show: false, backgroundColor: LIGERO ? '#04080d' : '#00000000',
     title: 'Jarvis HUD', icon: trayIcon(),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true,
       backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
   })
-  win.setAlwaysOnTop(true, 'floating')
+  if (LIGERO) { win.setAlwaysOnTop = () => {}; win.setIgnoreMouseEvents = () => {} }   // nunca tapa a los demás programas ni deja de recoger el ratón
+  else win.setAlwaysOnTop(true, 'floating')
+  for (const e of ['session-end', 'query-session-end']) win.on(e, () => seguro.bien())   // Windows se apaga: es un cierre normal
+  win.on('unresponsive', () => log('ventana: no responde')); win.webContents.on('render-process-gone', (_e, d) => log('ventana: se ha caído (' + d.reason + ')'))
   win.on('moved', () => { if (mode === 'grande' || mode === 'saliendo' || overlay) return; const b = win.getBounds(); anchor = { right: b.x + b.width, bottom: b.y + b.height }; cfg.anchor = anchor; saveConfig() })
   placeWindow('compact')
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' } })
   win.webContents.on('will-navigate', e => e.preventDefault())
-  await win.loadURL(`http://127.0.0.1:${port}/`)
+  await win.loadURL(`http://127.0.0.1:${port}/${LIGERO ? '?ligero=1' : ''}`)
   win.show()
+  if (LIGERO && !process.argv.includes('--al-encender')) send('command', 'normal')   // abre en tamaño ventana, con el chat a la vista
+  if (seguro.mal) avisoSeguro()
+  else if (cfg.aviso3d) { dialog.showMessageBox({ type: 'info', title: 'Jarvis', message: 'He vuelto al modo ligero', detail: `He quitado los efectos 3D porque ${cfg.aviso3d}. Todo lo demás funciona igual.` }).catch(() => {}); cfg.aviso3d = ''; saveConfig() }
+  if (!LIGERO) { setTimeout(() => mal3d('la ventana no respondía'), 30000); win.on('unresponsive', () => mal3d('la ventana no respondía')) }
 
   tray = new Tray(trayIcon())
+  // 3D: oficina y mapa solo aparecen con los efectos activados
   tray.setToolTip('Jarvis HUD')
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Mostrar / ocultar', click: () => (win.isVisible() ? win.hide() : win.show()) },
     { label: 'Hablar con Jarvis   (Ctrl+Alt+Espacio)', click: () => send('command', 'talk') },
     { label: 'Cambiar tamaño   (Ctrl+Alt+J)', click: () => send('command', 'toggle-size') },
-    { label: 'Oficina 3D   (Ctrl+Alt+O)', click: () => toggleOffice() },
-    { label: 'Laboratorio 3D   (Ctrl+Alt+L)', click: () => toggleLab() },
-    { label: 'Mapa de documentos   (Ctrl+Alt+M)', click: () => toggleMapa() },
+    ...(LIGERO ? [] : [{ label: 'Oficina 3D   (Ctrl+Alt+O)', click: () => toggleOffice() }, { label: 'Mapa de documentos   (Ctrl+Alt+M)', click: () => toggleMapa() }]),
     { label: 'Chats de Claude Code   (Ctrl+Alt+H)', click: () => toggleChats() },
     { label: 'Qué sé hacer', click: () => toggleCapacidades() },
-    { label: 'Simular para el laboratorio en este PC', type: 'checkbox', checked: cfg.labPc !== false, click: i => { cfg.labPc = i.checked; saveConfig() } },
+    { label: 'Efectos 3D (pueden bloquear un PC sencillo)', type: 'checkbox', checked: !LIGERO, click: i => { i.checked = !LIGERO; LIGERO ? pide3d('El aspecto 3D') : cambiar3d(false) } },
+    ...(seguro.mal ? [{ label: 'Salir del modo seguro (reinicia la app)', click: salirDeSeguro }] : []),
     { label: 'Escucha de «Hey Jarvis»', type: 'checkbox', checked: true, click: i => send('command', i.checked ? 'wake-on' : 'wake-off') },
-    { label: 'Dejar que Jarvis use este PC', type: 'checkbox', checked: cfg.pcJarvis !== false, click: i => { cfg.pcJarvis = i.checked; saveConfig() } },
+    { label: 'Dejar que Jarvis use este PC', type: 'checkbox', checked: cfg.pcJarvis !== false, click: i => { cfg.pcJarvis = i.checked; saveConfig(); const m = require('./manos'); if (i.checked && !seguro.mal) m.reanudar(); else m.parar() } },
+    { label: 'Avisos y ayudas para juegos', type: 'checkbox', checked: cfg.juegos === true, click: i => { cfg.juegos = cfg.overlay = i.checked; saveConfig() } },
     { label: 'Grabar para entrenar el oído', type: 'checkbox', checked: cfg.recordTraining !== false, click: i => { cfg.recordTraining = i.checked; saveConfig(); send('command', i.checked ? 'rec-on' : 'rec-off') } },
     { label: 'Sonidos', type: 'checkbox', checked: cfg.sounds !== false, click: i => { cfg.sounds = i.checked; saveConfig(); send('command', i.checked ? 'sounds-on' : 'sounds-off') } },
     { label: 'Arrancar con Windows', type: 'checkbox', checked: !!cfg.autostart, click: i => { cfg.autostart = i.checked; saveConfig(); applyAutostart() } },
@@ -1070,6 +1003,13 @@ async function createWindow() {
     { label: 'Salir', click: () => { quitting = true; app.quit() } }
   ]))
   tray.on('click', () => (win.isVisible() ? win.focus() : win.show()))
+}
+
+function salirDeSeguro() { reiniciaApp() }
+function avisoSeguro() {
+  log('MODO SEGURO: la última vez la app no se cerró bien')
+  dialog.showMessageBox({ type: 'warning', title: 'Jarvis · modo seguro', message: 'La última vez Jarvis no se cerró bien', detail: 'Lo abro en modo seguro: solo el chat, sin efectos 3D y sin usar tu ratón ni tu teclado. Si el ordenador se bloqueó, sigue así y cuéntalo. Si solo se fue la luz o lo cerraste a la fuerza, puedes volver a lo normal.', buttons: ['Seguir en modo seguro', 'Volver a lo normal'], defaultId: 0, cancelId: 0 })
+    .then(r => { if (r.response === 1) salirDeSeguro() }).catch(() => {})
 }
 
 // Micrófono permitido solo para nuestra propia interfaz local.
@@ -1083,6 +1023,15 @@ function allowMedia() {
 }
 
 // ---------------------------------------------------------------- IPC
+// Con efectos 3D, la ventana mide sus primeros segundos (ligero-ui.js). Si va mal, o ni contesta, se vuelve sola al modo ligero.
+let medido3d = false
+function mal3d(porque) { if (LIGERO || medido3d) return; medido3d = true; log('efectos 3D: vuelvo al modo ligero (' + porque + ')'); cambiar3d(false, porque) }
+ipcMain.on('hud:efectos', (_e, d) => {
+  const g = String(d?.grafica || '').slice(0, 120); log(`efectos 3D: ${Number(d?.fps) || 0} imágenes por segundo, la peor espera ${Number(d?.peor) || 0} ms, ${g}`)
+  if (/swiftshader|llvmpipe|basic render|software/i.test(g)) return mal3d('este ordenador no tiene una gráfica que pueda con el 3D')
+  if (!(d?.fps >= 24) || d.peor > 1500) return mal3d('iba a tirones en este ordenador')
+  medido3d = true
+})
 ipcMain.handle('hud:fuente-pantalla', async () => { // 1.6.2: identificador de la pantalla, para captar el sonido del sistema
   try { const { desktopCapturer } = require('electron'); return (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }))[0]?.id || null }
   catch (e) { log('sonido del PC: ' + String(e.message || e).slice(0, 120)); return null }
@@ -1170,12 +1119,6 @@ ipcMain.on('hud:mode', (_e, m) => { if (overlay) { if (m !== 'compact') send('co
 ipcMain.on('hud:log', (_e, msg) => log('ui:', String(msg).slice(0, 2000)))
 ipcMain.on('hud:hide', () => win && win.hide())
 ipcMain.on('office:toggle', () => toggleOffice())
-ipcMain.on('lab:toggle', () => toggleLab())
-ipcMain.on('lab:close', () => { if (labWin && !labWin.isDestroyed()) labWin.close() })
-ipcMain.handle('hud:lab', async () => bridge('GET', '/lab', null, 20000))
-ipcMain.handle('hud:lab-retry', async () => bridge('POST', '/lab/reintentar', {}, 70000))
-ipcMain.handle('hud:lab-chat', async (_e, texto) => bridge('POST', '/lab/chat', { texto: String(texto || '').slice(0, 4000) }, 30000))
-ipcMain.handle('hud:lab-answer', async (_e, id, texto) => bridge('POST', '/lab/respuesta', { id: String(id || '').slice(0, 60), texto: String(texto || '').slice(0, 6000) }, 30000))
 // Memoria de la mosca (su mapa): un archivo JSON por mosca en la carpeta de datos de la app (sobrevive a cerrar la app)
 const flyDir = path.join(userDir, 'mosca')
 const flyId = id => /^[a-z0-9-]{1,40}$/.test(String(id)) ? String(id) : null
@@ -1365,13 +1308,13 @@ function limpiarRestos() {
     })
 }
 // ---------------------------------------------------------------- arranque
-if (!app.requestSingleInstanceLock()) {
+if (!PRIMERA) {
   app.quit()
 } else {
   app.on('second-instance', () => { if (win) { win.show(); win.focus() } })
   app.whenReady().then(async () => {
     limpiarRestos() // 1.6.6
-    prepararFondo(); servidorFondo()
+    if (!LIGERO) { prepararFondo(); servidorFondo() }
     log('Jarvis HUD', app.getVersion(), 'arrancando')
     allowMedia()
     applyAutostart()
@@ -1380,12 +1323,10 @@ if (!app.requestSingleInstanceLock()) {
     globalShortcut.register('CommandOrControl+Alt+G', () => { win.show(); send('command', 'toggle-grande') })
     globalShortcut.register('CommandOrControl+Alt+Space', () => { win.show(); send('command', 'talk-toggle') })
     globalShortcut.register('CommandOrControl+Alt+O', () => toggleOffice())
-    globalShortcut.register('CommandOrControl+Alt+L', () => toggleLab())
     globalShortcut.register('CommandOrControl+Alt+M', () => toggleMapa())
     globalShortcut.register('CommandOrControl+Alt+H', () => toggleChats())
     startTunnel()
     connectLoop()
-    labLoop()
   })
   app.on('will-quit', () => globalShortcut.unregisterAll())
   app.on('before-quit', () => { quitting = true; try { tunnel && tunnel.kill() } catch { /* ya cerrado */ } })

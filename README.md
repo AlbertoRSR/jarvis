@@ -31,7 +31,7 @@ Built on top of [Hermes Agent](https://github.com/NousResearch/hermes-agent) (No
 | Your own agents | Creates agents for a specific job, each with its folder and memory, and runs them for you (Claude Code, Codex or Gemini CLI) |
 | Claude Code | Acts as a secretary for your Claude Code chats: sends them messages and reports back |
 | Voice judge | A small local AI, trained on your own sentences, decides whether a sentence was meant for Jarvis |
-| 3D office | The desktop app includes a 3D office and a 3D map of your project files |
+| 3D office | Optional, for PCs with a good graphics card: an office with your team and a 3D map of your project files |
 
 Full list: [docs/en/FEATURES.md](docs/en/FEATURES.md) · How it works inside: [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md)
 
@@ -46,6 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/AlbertoRSR/jarvis/main/instalar.sh 
 It opens an assistant (type `2` for English) that asks whether you want to use an **API key or your subscription**, helps you connect Telegram, installs everything in your home folder and checks that it works. When it's done, Jarvis says hello and asks about you.
 
 - **Beginner's guide**, with how to get each key, the Windows app, costs and common problems: [docs/en/INSTALL.md](docs/en/INSTALL.md)
+- **PC app guide:** [docs/en/JARVIS-HUD.md](docs/en/JARVIS-HUD.md)
 - **By hand and optional pieces:** [docs/en/ADVANCED.md](docs/en/ADVANCED.md)
 - **See what it would do without touching anything:** `./instalar.sh --prueba` · **Remove it:** `./instalar.sh --desinstalar`
 

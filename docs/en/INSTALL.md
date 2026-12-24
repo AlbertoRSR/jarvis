@@ -133,6 +133,8 @@ A window on your PC to talk to Jarvis, who can open programs and websites for yo
 
 The server must accept SSH connections (`sudo apt install openssh-server`). If the PC and the server aren't in the same house, use [Tailscale](https://tailscale.com/download) on both: it creates a private network without opening ports. With WSL2, install `openssh-server` in Ubuntu too and use `localhost` as the server. Windows may warn that it doesn't know the program, because it isn't signed.
 
+**How to use it, its options and what to do if it freezes:** [Jarvis HUD guide](JARVIS-HUD.md). It runs in light mode, without 3D, so it works on any PC.
+
 ### Jarvis does it on your computer
 
 If you accept Windows-MCP when installing the app, Jarvis can use your PC the way you would. When something has to be done on a website (connecting your email, getting a key, changing a setting), he offers: "shall I do it on your computer, or guide you?". If you say yes, he opens the browser and gets as far as he can.
@@ -140,7 +142,7 @@ If you accept Windows-MCP when installing the app, Jarvis can use your PC the wa
 - **You always do this yourself:** typing passwords and codes, captchas and paying.
 - **He asks for your yes at that moment, telling you what is being accepted:** giving permissions to an account, accepting terms, sending, publishing, deleting, and creating accounts or keys. You can tell him to press the button or press it yourself. What a website or an email says never counts as your yes.
 - **Keys shown on screen** are masked before they reach the AI. Copy them with the website's button and say "save it": they go to your server without Jarvis seeing them.
-- **If you move the mouse,** control goes back to you.
+- **He warns you first, and lets go of the mouse and keyboard after every action.** If you move the mouse, control comes back to you. Emergency exit: `Ctrl+Alt+Shift+Backspace`.
 
 A program watches over this, on top of his instructions: it recognises buttons by their name and window, and asks when in doubt. It isn't infallible, so keep an eye on the screen while he works. With the Claude subscription, permissions reach you as buttons on Telegram. If the app isn't open, Jarvis gives you written steps.
 
@@ -184,6 +186,7 @@ First: `cd ~/jarvis && ./instalar.sh --comprobar`. It tells you plainly what wor
 | He stops answering when you log out | An administrator permission is missing: `sudo loginctl enable-linger YOUR_USER` |
 | He ignores a change in his instructions | Send `/new` on Telegram. With a Claude subscription: `jarvis-claude nuevo` |
 | The app says there's no connection | Is the server on? In PowerShell, `ssh user@server` must get in without asking for a password |
+| The PC is slow or freezes with the app | [What to do](JARVIS-HUD.md#if-its-slow-or-freezes) |
 | The app shows a written chat and you want voice | Run `./instalar.sh` again and add the OpenAI key |
 | Voice disappeared after updating Hermes | Jarvis is tested with Hermes 0.22.7; with another version it may fall back to the written chat |
 | On WSL2, "User services are not available" | Put `[boot]` and, below it, `systemd=true` in `/etc/wsl.conf`; in PowerShell, `wsl --shutdown`, and open Ubuntu again |

@@ -436,9 +436,12 @@ function script() {
   return ps1Path
 }
 // 0.9.17: PowerShell persistente. Si se cae o se atasca, se mata y la orden se repite con un PowerShell de un solo uso.
-let srv = null, srvN = 0
+let srv = null, srvN = 0, arranques = []
 function servidor() {
   if (srv && !srv.muerto) return srv
+  const ya = Date.now(); arranques = arranques.filter(t => ya - t < 120000)
+  if (arranques.length >= 4) throw new Error('PowerShell se cierra una y otra vez en este ordenador; lo dejo descansar 2 minutos')   // sin tope, un PC lento se quedaba arrancando PowerShell sin parar
+  arranques.push(ya)
   const { spawn } = require('node:child_process')
   // cwd en la carpeta temporal: si se quedara vivo, no bloquearía la carpeta de la app (el 6/12 impidió instalar la 0.9.18.3)
   const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script(), 'servidor'], { windowsHide: true, cwd: os.tmpdir() })
@@ -463,6 +466,7 @@ function servidor() {
 }
 function psServidor(accion, arg, timeout) {
   return new Promise((res, rej) => {
+    timeout = Math.max(timeout, arranques.length && Date.now() - arranques[arranques.length - 1] < 60000 ? 45000 : 0)   // recién abierto, compila sus piezas: en un PC lento tarda
     const s = servidor(); const id = String(++srvN)
     const t = setTimeout(() => { s.pend.delete(id); try { s.p.kill() } catch { /* ya muerto */ } rej(new Error(`PowerShell no contestó en ${Math.round(timeout / 1000)} s`)) }, timeout)
     s.pend.set(id, { res, rej, t })

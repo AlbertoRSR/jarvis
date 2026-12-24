@@ -255,16 +255,17 @@ Sin que preguntes, te llegan por Telegram:
 
 ## 15. La app: lo que ves en pantalla
 
-La app Jarvis HUD (Windows) es una ventana flotante con un núcleo animado que reacciona a la voz. Tiene:
+La app Jarvis HUD (Windows) es la ventana de Jarvis en tu PC. De serie va en modo ligero, sin 3D ni tarjeta gráfica; los efectos 3D son opcionales. Cómo se usa: [JARVIS-HUD.md](JARVIS-HUD.md). Tiene:
 
 - **chat escrito** cuando no hay clave de voz: el mismo Jarvis, con lo que habéis hablado por Telegram;
-- modo pequeño, normal y **grande** (ocupa toda la pantalla, transparente, y el ratón pasa a través);
-- pestañas que se abren dentro de su ventana o aparte: **mapa de documentos**, **chats de Claude Code**, **oficina 3D** (el equipo de especialistas trabajando en sus mesas según el tablero real) y **«Qué sé hacer»**;
+- modo pequeño, normal y **grande** (ocupa la pantalla; con efectos 3D, transparente y dejando pasar el ratón);
+- pestañas que se abren dentro de su ventana o aparte: **chats de Claude Code** y **«Qué sé hacer»**; con efectos 3D, también el **mapa de documentos** y la **oficina 3D** (el equipo de especialistas trabajando en sus mesas según el tablero real);
+- **arranque seguro**: si la última vez no se cerró bien, abre solo el chat;
 - cifras del PC (procesador, memoria, gráfica);
 - un aviso propio por encima de todo cuando Jarvis va a usar el PC;
 - actualización sola por la noche o cuando se lo pides.
 
-La oficina 3D incluye además piezas de otro proyecto del autor (una mosca 3D con su conectoma y un laboratorio); sus datos grandes no están en este repositorio, así que esas partes no funcionarán sin ellos.
+La oficina 3D incluye además piezas de otro proyecto del autor (una mosca 3D con su conectoma); sus datos grandes no están en este repositorio, así que esas partes no funcionarán sin ellos.
 
 ## 16. Qué necesita cada cosa (servicios externos)
 

@@ -48,7 +48,11 @@
 
   Paso (T '4/5 Instalar' '4/5 Install')
   $app = Join-Path $env:LOCALAPPDATA 'Programs\Jarvis HUD'
-  Get-Process 'Jarvis HUD' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+  # La versión anterior se cierra entera (también lo que maneja el ratón y el teclado) y se quita del arranque de Windows
+  Get-Process 'Jarvis HUD', 'windows-mcp' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  for ($i = 0; $i -lt 20 -and (Get-Process 'Jarvis HUD' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+  $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  if (Test-Path $run) { (Get-Item $run).Property | Where-Object { $_ -like '*Jarvis HUD*' } | ForEach-Object { Remove-ItemProperty $run -Name $_ -ErrorAction SilentlyContinue } }
   $nueva = "$app.nueva"; if (Test-Path $nueva) { Remove-Item $nueva -Recurse -Force }
   Expand-Archive $zip $nueva -Force; Remove-Item $zip
   if (Test-Path $app) { Remove-Item $app -Recurse -Force }
@@ -56,19 +60,21 @@
   $exe = Join-Path $app 'Jarvis HUD.exe'
   $datos = Join-Path $env:APPDATA 'Jarvis HUD'; New-Item -ItemType Directory -Force $datos | Out-Null
   $cfg = Join-Path $datos 'config.json'; $c = [pscustomobject]@{}
+  Remove-Item (Join-Path $datos 'sesion.json') -ErrorAction SilentlyContinue   # la acaba de cerrar el instalador: no es un bloqueo
+  $alEncender = (Read-Host (T '¿Quieres que Jarvis se abra solo al encender el ordenador? Mejor di que no hasta ver que va bien; se cambia en su icono, junto al reloj (s/n) [n]' 'Open Jarvis by itself when the computer starts? Better say no until you see it runs well; you can change it from its icon by the clock (y/n) [n]')) -match '^[sSyY]'
   if (Test-Path $cfg) { Copy-Item $cfg "$cfg.bak" -Force; $c = Get-Content $cfg -Raw | ConvertFrom-Json }
-  foreach ($k in @{ host = $servidor; user = $usuario; remoteBridgePort = $puerto; identityFile = $llave }.GetEnumerator()) { $c | Add-Member -NotePropertyName $k.Key -NotePropertyValue $k.Value -Force }
+  foreach ($k in @{ host = $servidor; user = $usuario; remoteBridgePort = $puerto; identityFile = $llave; autostart = $alEncender; efectos3d = $false }.GetEnumerator()) { $c | Add-Member -NotePropertyName $k.Key -NotePropertyValue $k.Value -Force }
   [IO.File]::WriteAllText($cfg, ($c | ConvertTo-Json -Depth 8))   # UTF-8 sin BOM
   $w = New-Object -ComObject WScript.Shell
   foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) { $l = $w.CreateShortcut((Join-Path $d 'Jarvis.lnk')); $l.TargetPath = $exe; $l.WorkingDirectory = $app; $l.Save() }
 
   Paso (T '5/5 Que Jarvis pueda usar cualquier programa (opcional)' '5/5 Let Jarvis use any program (optional)')
-  Write-Host (T 'Abrir programas y webs ya funciona. Para que además pulse botones y escriba en cualquier ventana hace falta Windows-MCP. Verás un aviso en pantalla antes de cada acción.' 'Opening programs and websites already works. To also click buttons and type in any window, Jarvis needs Windows-MCP. You will see an on-screen notice before each action.')
+  Write-Host (T 'Abrir programas y webs ya funciona. Para que además pulse botones y escriba en cualquier ventana hace falta Windows-MCP. Antes de empezar verás un aviso en pantalla, y suelta tu ratón y tu teclado después de cada acción.' 'Opening programs and websites already works. To also click buttons and type in any window, Jarvis needs Windows-MCP. You will see an on-screen notice before it starts, and it lets go of your mouse and keyboard after every action.')
   if ((Read-Host (T '¿Lo instalo? (s/n)' 'Install it? (y/n)')) -match '^[sSyY]') {
     if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { winget install --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements }
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
     uv tool install windows-mcp==0.9.1
   }
-  Start-Process $exe
+  if (-not (Get-Process 'Jarvis HUD' -ErrorAction SilentlyContinue)) { Start-Process $exe }   # una sola copia
   Write-Host ("`n" + (T 'Listo. Jarvis se está abriendo; tienes un acceso directo en el escritorio. Windows puede avisar de que no conoce el programa: «Más información» > «Ejecutar de todas formas».' 'Done. Jarvis is opening; there is a shortcut on your desktop. Windows may say it does not know the program: "More info" > "Run anyway".')) -ForegroundColor Green
 }

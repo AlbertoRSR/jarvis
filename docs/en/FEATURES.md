@@ -257,16 +257,17 @@ Without you asking, you get on Telegram:
 
 ## 15. The app: what you see on screen
 
-The Jarvis HUD app (Windows) is a floating window with an animated core that reacts to the voice. It has:
+The Jarvis HUD app (Windows) is Jarvis' window on your PC. By default it runs in light mode, without 3D or the graphics card; 3D effects are optional. How to use it: [JARVIS-HUD.md](JARVIS-HUD.md). It has:
 
 - **written chat** when there's no voice key: the same Jarvis, with what you've said on Telegram;
-- small, normal and **big** mode (covers the whole screen, transparent, and the mouse passes through);
-- tabs that open inside its window or separately: **document map**, **Claude Code chats**, **3D office** (the team of specialists working at their desks according to the real board) and **"What I can do"**;
+- small, normal and **big** mode (fills the screen; with 3D effects, transparent and letting the mouse through);
+- tabs that open inside its window or separately: **Claude Code chats** and **"What I can do"**; with 3D effects, also the **document map** and the **3D office** (the team of specialists working at their desks according to the real board);
+- **safe start**: if it didn't close properly last time, it opens just the chat;
 - PC figures (CPU, memory, graphics card);
 - its own notice on top of everything when Jarvis is about to use the PC;
 - automatic updates at night or when you ask.
 
-The 3D office also includes pieces from another of the author's projects (a 3D fly driven by its connectome, and a lab); their large data files are not in this repository, so those parts will not work without them.
+The 3D office also includes pieces from another of the author's projects (a 3D fly driven by its connectome); their large data files are not in this repository, so those parts will not work without them.
 
 ## 16. What each feature needs (external services)
 

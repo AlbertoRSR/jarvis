@@ -5,7 +5,7 @@
   const J = window.jarvis
   if (!J?.paneles) return // móvil u otra versión: nada que hacer
   const $ = id => document.getElementById(id)
-  const PANELES = [['mapa', 'Mapa'], ['chats', 'Chats'], ['oficina', 'Oficina'], ['capacidades', 'Qué sé hacer']]
+  const PANELES = [['mapa', 'Mapa'], ['chats', 'Chats'], ['oficina', 'Oficina'], ['capacidades', 'Qué sé hacer']].filter(([id]) => !window.LIGERO || !['mapa', 'oficina'].includes(id))   // las de 3D, con los efectos activados
   let estado = { abiertos: [], prefs: {} }
 
   function pintar() {

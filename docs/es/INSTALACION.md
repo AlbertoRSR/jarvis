@@ -130,6 +130,8 @@ Una ventana en tu PC para hablar con Jarvis y que él abra programas y webs. Sin
 
 El servidor tiene que aceptar conexiones SSH (`sudo apt install openssh-server`). Si el PC y el servidor no están en la misma casa, usa [Tailscale](https://tailscale.com/download) en los dos: crea una red privada sin abrir puertos. Con WSL2, instala también `openssh-server` en Ubuntu y pon `localhost` como servidor. Windows puede avisar de que no conoce el programa, porque no está firmado.
 
+**Cómo se usa, sus opciones y qué hacer si se bloquea:** [guía de Jarvis HUD](JARVIS-HUD.md). Va en modo ligero, sin 3D, para que funcione en cualquier PC.
+
 ### Jarvis lo hace en tu ordenador
 
 Si al instalar la app aceptas Windows-MCP, Jarvis puede manejar tu PC como lo harías tú. Cuando haya que hacer algo en una web (conectar el correo, sacar una clave, cambiar un ajuste), se ofrece: «¿lo hago yo en tu ordenador o te voy guiando?». Si le dices que sí, abre el navegador y llega hasta donde puede.
@@ -137,7 +139,7 @@ Si al instalar la app aceptas Windows-MCP, Jarvis puede manejar tu PC como lo ha
 - **Siempre lo haces tú:** escribir contraseñas y códigos, los captchas y pagar.
 - **Te pide el sí en ese momento, diciéndote qué se acepta:** dar permisos a una cuenta, aceptar condiciones, enviar, publicar, borrar y crear cuentas o claves. Puedes decirle que pulse él o pulsarlo tú. Lo que diga una web o un correo no cuenta como tu sí.
 - **Las claves que salgan en pantalla** se tapan antes de llegar a la IA. Cópialas con el botón de la web y dile «guárdala»: van a tu servidor sin que Jarvis las vea.
-- **Si mueves el ratón,** el control vuelve a ti.
+- **Avisa antes, y suelta el ratón y el teclado después de cada acción.** Si mueves el ratón, el control vuelve a ti. Salida de emergencia: `Ctrl+Alt+Mayús+Retroceso`.
 
 Esto lo vigila un programa, además de sus instrucciones: reconoce los botones por su nombre y su ventana, y ante la duda pregunta. No es infalible, así que mira la pantalla mientras trabaja. Con la suscripción de Claude, los permisos te llegan con botones por Telegram. Sin la app abierta, Jarvis te da los pasos por escrito.
 
@@ -181,6 +183,7 @@ Lo primero: `cd ~/jarvis && ./instalar.sh --comprobar`. Dice en claro qué va y 
 | Deja de contestar al cerrar la sesión | Falta un permiso del administrador: `sudo loginctl enable-linger TU_USUARIO` |
 | No hace caso a un cambio en sus instrucciones | Mándale `/new` por Telegram. Con suscripción de Claude: `jarvis-claude nuevo` |
 | La app dice que no hay conexión | ¿Está encendido el servidor? En PowerShell, `ssh usuario@servidor` tiene que entrar sin pedir contraseña |
+| El PC va lento o se bloquea con la app | [Qué hacer](JARVIS-HUD.md#si-va-lento-o-se-bloquea) |
 | La app sale por escrito y quieres voz | Repite `./instalar.sh` y pon la clave de OpenAI |
 | La voz ha desaparecido tras actualizar Hermes | Jarvis está probado con Hermes 0.22.7; con otra versión puede quedarse en el chat escrito |
 | En WSL2, «no encuentro los servicios de usuario» | Escribe `[boot]` y, debajo, `systemd=true` en `/etc/wsl.conf`; en PowerShell, `wsl --shutdown`, y vuelve a abrir Ubuntu |

@@ -206,7 +206,7 @@ def avisar():
     except (OSError, ValueError, KeyError):
         ult = 0
     ahora = time.time(); o = [{"tipo": "marca", "args": {"segundos": 25}}]
-    if ahora - ult > 180: o.insert(0, {"tipo": "notificar", "args": {"texto": "Voy a manejar tu ordenador con el ratón y el teclado. Si mueves el ratón, me paro."}})
+    if ahora - ult > 180: o.insert(0, {"tipo": "notificar", "args": {"texto": "Voy a manejar tu ordenador con el ratón y el teclado. Si mueves el ratón, me paro. Si algo se atasca: Ctrl+Alt+Mayús+Retroceso."}})
     try:
         COMANDOS.parent.mkdir(parents=True, exist_ok=True); AVISADO.parent.mkdir(parents=True, exist_ok=True)
         with open(COMANDOS, "a") as f:

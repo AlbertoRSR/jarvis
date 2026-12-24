@@ -26,9 +26,12 @@ window.createCore = function createCore(canvas) {
   }
 
   let ultDib = 0
+  // modo ligero: 2 dibujos por segundo en reposo y 12 cuando pasa algo (no 60)
+  const sigue = () => window.LIGERO ? setTimeout(() => frame(performance.now()), (state === 'idle' || state === 'error' || state === 'boot') && !fx.length ? 500 : 80) : requestAnimationFrame(frame)
   function frame(now) {
+    if (window.LIGERO && !canvas.getClientRects().length) return sigue()   // no se ve: no se dibuja
     // 1.6.8: en reposo y sin efectos en marcha, 10 fotogramas por segundo
-    if ((state === 'idle' || state === 'error') && !fx.length && flash < .02 && now - ultDib < 100) { requestAnimationFrame(frame); return }
+    if ((state === 'idle' || state === 'error') && !fx.length && flash < .02 && now - ultDib < 100) { sigue(); return }
     ultDib = now
     const t = (now - t0) / 1000, W = canvas.width, H = canvas.height, s = Math.min(W, H)
     const cx = W / 2, cy = H / 2
@@ -103,9 +106,9 @@ window.createCore = function createCore(canvas) {
         ring(cx, cy, s * (.5 - ease * .38), Math.max(1, s * .008), 0, Math.PI * 2, rgb, (1 - k) * .6)
       }
     }
-    requestAnimationFrame(frame)
+    sigue()
   }
-  requestAnimationFrame(frame)
+  sigue()
   return {
     setState: v => { state = v },
     setLevel: v => { level = Math.max(0, Math.min(1, v || 0)) },
