@@ -27,7 +27,9 @@
   & $ssh -o BatchMode=yes -o ConnectTimeout=12 -o StrictHostKeyChecking=accept-new $destino 'exit 0' 2>$null
   if ($LASTEXITCODE -ne 0) {
     Write-Host (T 'Te va a pedir la contraseña de tu usuario del servidor, solo esta vez (no se ve al escribirla).' "It will ask for your server user's password, just this once (you won't see it as you type).")
+    Write-Host (T 'Si en vez de pedirla sale «Permission denied (publickey)», tu servidor solo deja entrar con llave: pásale esta línea a quien lo administra para que la añada a tu usuario, y repite:' 'If instead you see "Permission denied (publickey)", your server only accepts keys: give this line to its administrator to add to your user, and try again:')
     $pub = (Get-Content "$llave.pub" -Raw).Trim()
+    Write-Host "  $pub" -ForegroundColor Yellow
     & $ssh -o StrictHostKeyChecking=accept-new $destino "umask 077; mkdir -p ~/.ssh; grep -qxF '$pub' ~/.ssh/authorized_keys 2>/dev/null || echo '$pub' >> ~/.ssh/authorized_keys"
     & $ssh -o BatchMode=yes -o ConnectTimeout=12 $destino 'exit 0' 2>$null
     if ($LASTEXITCODE -ne 0) { Fallo (T "No puedo entrar en $destino. Mira que esté encendido, que tenga SSH y que el usuario sea ese." "I can't sign in to $destino. Check that it's on, that it has SSH and that the user is right."); return }

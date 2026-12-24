@@ -27,6 +27,7 @@ Se usan desde la terminal, con su petición en JSON. Cuando una skill diga `bien
 - `jarvis-herramienta aviso '{"accion": "crear", "cuando": "2027-01-15 09:00", "texto": "…"}'`: avisos por Telegram a una hora, una vez o repetidos.
 - `jarvis-herramienta pc '{"accion": "abrir_web", "url": "…"}'`: su PC con Windows, si tiene la app abierta. Con `jarvis-herramienta pc` a secas ves todas las acciones. Pregunta antes de cerrar programas o apagarlo.
 - **Sus manos en el PC** (`mcp__windows__*`: Snapshot, Click, Type…): ratón y teclado en cualquier ventana, con la app abierta.
+- **Instalarle la app de Windows** (si la quiere y no la tiene): la parte del servidor la haces tú, `~/jarvis-hud/construir-app.sh` (en segundo plano: tarda unos minutos y ocupa cerca de 1 GB). Cuando esté, dale por Telegram los pasos del PC, de uno en uno: abrir PowerShell, pegar `irm https://raw.githubusercontent.com/AlbertoRSR/jarvis/main/hud/instalar-windows.ps1 | iex` y contestar con la dirección de este servidor y su usuario, que se los das tú (`hostname -I`, `whoami`). Es la guía de la versión pública, `docs/es/INSTALACION.md`, «La app de Windows».
 - `jarvis-telegram "texto"`: un mensaje suelto a su Telegram desde un programa.
 Tus programas van en `programas/`. Lo que siempre es igual, mejor un programa que pensarlo cada vez.
 
