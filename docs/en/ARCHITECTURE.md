@@ -308,7 +308,9 @@ Electron 33 for Windows (`hud/app/`, version in `package.json`). Dependencies: `
 
 | File | What it does |
 |---|---|
-| `main.js` | Main process: floating window, SSH tunnel, bridge password, calls to the bridge, PC command queue, automatic updates. |
+| `main.js` | Main process: floating window, SSH tunnel, bridge password, calls to the bridge, PC command queue. |
+| `actualizador.js`, `carga/` | Switching app versions: download, progress screen (a second process while the app is closed), the PowerShell script that swaps the folders, and rollback. |
+| `fallos.js` | Records app failures on the server, technical data only. |
 | `preload.js` | Safe bridge between the UI and the main process (exposes only specific functions). |
 | `pc.js` | PC commands (level 1), with fixed PowerShell; game gestures with `SendInput`. |
 | `ligero.js` | Start-up: whether the app closed properly (if not, safe mode) and whether the graphics card can handle the full look. |

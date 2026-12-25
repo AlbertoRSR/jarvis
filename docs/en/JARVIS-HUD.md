@@ -147,7 +147,11 @@ If the installer says **"An Application Control policy has blocked this file"**,
 
 ## Updating and removing it
 
-**Update:** there's nothing to do. When the server [updates](INSTALL.md#automatic-updates), it builds the new app and the PC switches to it overnight, if you're not using it. It first checks that it arrived intact, and goes back to the previous one if it doesn't start. If you'd rather not wait, tell Jarvis "update the app". Afterwards he tells you what changed, on Telegram and when the app opens; you can also ask him "what's new?". Under **Actualizaciones** you choose whether the server updates by itself or tells you first.
+**Update:** there's nothing to do. When the server [updates](INSTALL.md#automatic-updates), it builds the new app and the PC switches to it overnight, if you're not using it. It first checks that it arrived intact, and goes back to the previous one if it doesn't start. If you'd rather not wait, use the icon by the clock, **Actualizaciones → Buscar ahora → Instalar** (Updates → Check now → Install): the server and then the app get updated. You can also say "update yourself" or "update the app".
+
+While it changes you'll see a screen with the percentage, and the app can't be touched. It reopens by itself when it's done; if it freezes, it closes and reopens, and if it still doesn't stay open the previous one comes back. Afterwards he tells you what changed, on Telegram and when the app opens; you can also ask him "what's new?". Under **Actualizaciones** you choose whether the server updates by itself or tells you first.
+
+**If something fails**, Jarvis asks whether you want to report it. Say "show me the failure report": it has versions, the kind of computer and the update steps, with no conversations, keys or names. If you're happy with it, he gives you a link that opens GitHub with the text already written. You send it yourself, you need a GitHub account, and anyone can read it.
 
 **Remove:** untick **Arrancar con Windows**, quit the app and paste this into PowerShell:
 

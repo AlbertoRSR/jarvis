@@ -147,7 +147,11 @@ Si al instalarla sale **«Una directiva de Control de aplicaciones bloqueó este
 
 ## Actualizarla y quitarla
 
-**Actualizar:** no tienes que hacer nada. Cuando el servidor [se actualiza](INSTALACION.md#actualizarse-solo), prepara la app nueva y el PC la cambia de madrugada, si no lo estás usando. Antes comprueba que ha llegado entera, y si no arranca vuelve a la anterior. Para no esperar, dile a Jarvis «actualiza la app». Después te cuenta qué ha cambiado, por Telegram y al abrir la app; también puedes preguntarle «¿qué hay de nuevo?». En **Actualizaciones** eliges si el servidor se actualiza solo o te avisa antes.
+**Actualizar:** no tienes que hacer nada. Cuando el servidor [se actualiza](INSTALACION.md#actualizarse-solo), prepara la app nueva y el PC la cambia de madrugada, si no lo estás usando. Antes comprueba que ha llegado entera, y si no arranca vuelve a la anterior. Para no esperar, usa el icono junto al reloj, **Actualizaciones → Buscar ahora → Instalar**: se ponen al día el servidor y la app, uno detrás de otra. También puedes decirle «actualízate» o «actualiza la app».
+
+Mientras se cambia verás una pantalla con el tanto por ciento, y la app no se puede tocar. Al terminar se abre sola; si se queda bloqueada, se cierra y se vuelve a abrir, y si aun así no se mantiene abierta vuelve la anterior. Después te cuenta qué ha cambiado, por Telegram y al abrir la app; también puedes preguntarle «¿qué hay de nuevo?». En **Actualizaciones** eliges si el servidor se actualiza solo o te avisa antes.
+
+**Si algo falla**, Jarvis te pregunta si quieres contarlo. Dile «enséñame el informe del fallo»: lleva versiones, el tipo de ordenador y los pasos de la actualización, sin conversaciones, claves ni nombres. Si te parece bien, te da un enlace que abre GitHub con el texto ya escrito. Lo envías tú, hace falta una cuenta de GitHub y lo puede leer cualquiera.
 
 **Quitar:** desmarca **Arrancar con Windows**, sal de la app y pega esto en PowerShell:
 

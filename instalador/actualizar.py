@@ -2,7 +2,7 @@
 """Mantiene Jarvis al día desde GitHub. Solo instala versiones publicadas (etiquetas vX.Y.Z) firmadas con la clave de «firmantes».
 
   actualizar.py servicio              lo que hace el temporizador, una vez al día: mira y, según lo que hayas elegido, instala o avisa
-  actualizar.py pedir '{"accion": …}' estado | buscar | instalar | modo (con "modo": solo | avisar) | volver   (Jarvis y la app)
+  actualizar.py pedir '{"accion": …}' estado | buscar | instalar | modo (con "modo": solo | avisar) | volver | informe | fallo   (Jarvis y la app)
   actualizar.py ahora                 mira e instala ya, a la vista (./instalar.sh --actualizar)
 
 Qué no hace nunca: instalar algo sin firma o firmado por otra clave, volver a una versión anterior a la que hay, tocar lo que hayas cambiado tú,
@@ -14,18 +14,20 @@ import hashlib
 import io
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 CASA = Path.home()
 YO = CASA / ".local/share/jarvis-actualizar"
-FIRMANTES, ESTADO, VERSIONES, COPIAS, REPO, CURSO = (YO / x for x in ("firmantes", "estado.json", "versiones", "copias", "repo.git", "en-curso.json"))
+FIRMANTES, ESTADO, VERSIONES, COPIAS, REPO, CURSO, PROGRESO, FALLOS = (YO / x for x in ("firmantes", "estado.json", "versiones", "copias", "repo.git", "en-curso.json", "progreso.json", "fallos"))
 AJUSTES = CASA / ".config/jarvis/actualizar.json"
 URL = os.environ.get("JARVIS_REPO", "https://github.com/AlbertoRSR/jarvis.git")
 CLAUDE = (CASA / ".jarvis/modo-claude").exists()
@@ -63,6 +65,12 @@ def dice(s): print(time.strftime("%H:%M:%S ") + s, flush=True)
 def corre(*a, plazo=120, **k):
     try: p = subprocess.run([str(x) for x in a], capture_output=True, text=True, timeout=plazo, stdin=subprocess.DEVNULL, **k); return p.returncode, p.stdout, p.stderr
     except (OSError, subprocess.TimeoutExpired) as e: return 1, "", str(e)
+
+
+CORRIDA = {}   # la actualización que alguien está mirando desde la app: {"id", "de": "app"}
+def progreso(fase, pct=0, texto="", hasta=None, **k):
+    """Por dónde va, para la pantalla de carga de la app. Fases: espera | instala | fin."""
+    if CORRIDA: pon(PROGRESO, {"id": CORRIDA["id"], "fase": fase, "pct": pct, "hasta": hasta or pct, "texto": texto, "t": time.time(), **k})
 
 
 def avisa(s):
@@ -138,28 +146,52 @@ def saca(v, commit):
 
 
 # ------------------------------------------------------------------ no molestar
-def en_uso(quieto=600):
-    """Por qué no es buen momento, o ''."""
-    ahora = time.time(); reciente = lambda p: p.exists() and ahora - p.stat().st_mtime < quieto
+def pantalla(servidor, sesion):
+    """Lo que se ve ahora en un chat siempre abierto de Claude Code, o None si no está abierto."""
+    c, o, _ = corre("tmux", "-L", servidor, "capture-pane", "-p", "-t", sesion, plazo=15); return None if c else o
+
+
+def hablado(carpeta, seg):
+    """¿Se ha escrito algo en las conversaciones de Claude Code de esa carpeta en los últimos segundos?"""
+    d = CASA / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(carpeta))
+    with contextlib.suppress(OSError): return any(time.time() - f.stat().st_mtime < seg for f in d.glob("*.jsonl"))
+    return False
+
+
+TRABAJA = re.compile(r"esc to interrupt", re.I)   # lo pone Claude Code mientras trabaja, y solo entonces
+def trabaja(carpeta, seg):
+    """¿Ese agente está TRABAJANDO? Tener su chat abierto no cuenta: están para eso, siempre abiertos."""
+    n = carpeta.name; lock = carpeta / ".agente/turno.lock"
+    if corre("systemctl", "--user", "is-active", f"jarvis-agente-{n}")[1].strip() in ("active", "activating"): return True   # un encargo suelto
+    v = pantalla(f"jarvis-chat-{n}", "chat")
+    if v is not None: return bool(TRABAJA.search(v)) or hablado(carpeta, min(seg, 60))   # parado en una pregunta tampoco es trabajar
+    try:
+        with open(lock) as fh: fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB); return False
+    except BlockingIOError: pass
+    except OSError: return False
+    # lo tiene abierto alguien en una terminal: con Claude Code se sabe si hay movimiento; con otros no, y se espera
+    return hablado(carpeta, seg) if lee(carpeta / ".agente/ficha.json").get("motor") == "claude" else True
+
+
+def en_uso(quieto=600, delante=False):
+    """Por qué no es buen momento, o ''. delante: la persona lo ha pedido desde la app y está mirando cómo va; que use el ordenador no importa."""
+    ahora = time.time()
     c, o, _ = corre("journalctl", "--user", "-u", "jarvis-hud-bridge", "--since", f"-{quieto} sec", "--no-pager", "-o", "cat")
-    if re.search(r"POST /(voz-transcripcion|ask|ask-stream|live/session|verify)\b", o): return "conversación en la app"
+    if re.search(r"POST /(voz-transcripcion|ask|ask-stream|live/session|verify)\b", o): return t("terminamos de hablar", "we finish talking")
     if CLAUDE:
-        d = CASA / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(CASA / "jarvis-casa"))
-        if d.is_dir() and any(reciente(f) for f in d.glob("*.jsonl")): return "conversación"
+        if TRABAJA.search(pantalla("jarvis", "jarvis") or "") or hablado(CASA / "jarvis-casa", quieto): return t("terminamos de hablar", "we finish talking")
     else:
         try: cola = (HH / "logs/agent.log").read_bytes()[-200_000:].decode(errors="replace")
         except OSError: cola = ""
         desde = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ahora - quieto))
-        if any(l[:19] >= desde and re.search(r"agent\.(conversation_loop|tool_executor)", l) for l in cola.splitlines() if re.match(r"\d{4}-", l)): return "Jarvis está trabajando"
-    for f in (CASA / "proyectos/agentes").glob("*/.agente/turno.lock"):
-        with contextlib.suppress(OSError), open(f) as fh:
-            try: fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError: return "un agente está con un encargo"
+        if any(l[:19] >= desde and re.search(r"agent\.(conversation_loop|tool_executor)", l) for l in cola.splitlines() if re.match(r"\d{4}-", l)): return t("termino lo que estoy haciendo", "I finish what I am doing")
+    for f in (CASA / "proyectos/agentes").glob("*/.agente"):
+        if trabaja(f.parent, quieto): return t(f"«{f.parent.name}» termina un encargo", f"“{f.parent.name}” finishes a task")
     for u in ("periodico.service",):
-        if corre("systemctl", "--user", "is-active", u)[1].strip() in ("active", "activating"): return "se está haciendo el periódico"
+        if corre("systemctl", "--user", "is-active", u)[1].strip() in ("active", "activating"): return t("se termina el periódico", "the newspaper is done")
     B = CASA / ".cache/jarvis-docs"   # la app dice cada poco cuánto lleva el PC sin usarse
     with contextlib.suppress(OSError, ValueError):
-        if ahora - float((B / "app-latido").read_text()) < 90 and float((B / "app-quieto").read_text()) < quieto: return "estás con el ordenador"
+        if not delante and ahora - float((B / "app-latido").read_text()) < 90 and float((B / "app-quieto").read_text()) < quieto: return t("dejas de usar el ordenador", "you stop using the computer")
     return ""
 
 
@@ -245,26 +277,29 @@ def _pone(v, d, ss):
         except subprocess.TimeoutExpired: c = 1
     if c: return t("no se ha podido copiar entera", "it couldn't be copied completely")
     if instalada() != v: return t("no ha quedado bien puesta", "it wasn't installed properly")
-    reinicia(ss); return sano(ss)
+    progreso("instala", 30, t("Reinicio Jarvis y compruebo que todo funciona…", "Restarting Jarvis and checking that everything works…"), 45); reinicia(ss); return sano(ss)
 
 
 def instala(n):
     v = n["version"]
     if not vale(v) or num(v) <= num(instalada()): raise Mal(t("esa versión no es más nueva que la que hay", "that version isn't newer than the one installed"))
-    d = saca(v, comprobada(v)); antes, ss = instalada(), activos(); copia = guarda(v)
+    progreso("instala", 2, t(f"Descargo la {v} y compruebo su firma…", f"Downloading {v} and checking its signature…"), 12); d = saca(v, comprobada(v))
+    progreso("instala", 12, t("Guardo una copia y pongo la nueva…", "Saving a copy and installing the new one…"), 30); antes, ss = instalada(), activos(); copia = guarda(v)
     (INST / "creados.txt").unlink(missing_ok=True); pon(CURSO, {"version": v, "copia": str(copia), "servicios": ss, "desde": time.time()})
     try: fallo = _pone(v, d, ss)
     except Exception as e: fallo = f"{type(e).__name__}: {e}"[:200]   # disco lleno, permisos…: también se vuelve atrás
     if fallo:
-        dice("falla: " + fallo); vuelve(copia, ss); CURSO.unlink(missing_ok=True); apunta(fallidas=[*lee(ESTADO).get("fallidas", []), v][-10:], nueva=None); peor = sano(ss)
+        dice("falla: " + fallo); progreso("instala", 45, t("Algo no iba bien: vuelvo a la de antes…", "Something was wrong: going back…"), 90); vuelve(copia, ss); CURSO.unlink(missing_ok=True); apunta(fallidas=[*lee(ESTADO).get("fallidas", []), v][-10:], nueva=None); peor = sano(ss)
         avisa(t(f"He probado la versión {v} de Jarvis y algo no iba bien ({fallo}), así que he vuelto a la {antes}. ", f"I tried Jarvis {v} and something was wrong ({fallo}), so I went back to {antes}. ")
-              + (t("Pero ahora no responde " + peor + ": hay que mirarlo.", peor + " isn't responding now and needs a look.") if peor else t("Todo sigue como estaba.", "Everything is as it was."))); return False
+              + (t("Pero ahora no responde " + peor + ": hay que mirarlo.", peor + " isn't responding now and needs a look.") if peor else t("Todo sigue como estaba.", "Everything is as it was."))
+              + fallo_nuevo("servidor", f"actualizar a la {v}: {fallo}", (YO / "ultima.log").read_text(errors="replace").splitlines()[-15:] if (YO / "ultima.log").exists() else []))
+        progreso("fin", 100, t(f"La {v} no iba bien ({fallo}) y he vuelto a la {antes}. Todo sigue como estaba.", f"{v} didn't work ({fallo}), so I went back to {antes}. Everything is as it was."), bien=False); return False
     CURSO.unlink(missing_ok=True); (INST / "creados.txt").unlink(missing_ok=True); apunta(nueva=None, anterior={"version": antes, "copia": str(copia)}, instalada_el=time.time())
     for x in VERSIONES.iterdir():
         if x.name not in (v, antes): shutil.rmtree(x, ignore_errors=True)
     try: tuyos = len((INST / "conservados.txt").read_text().splitlines())
     except OSError: tuyos = 0
-    app = rehaz_app()
+    app = rehaz_app(); progreso("fin", 100, "", bien=True)
     nuevo = novedades(d / "hud/app/novedades.json", antes, v)
     cuenta = t(" Esto es lo nuevo:", " Here's what's new:") + "".join(f"\n\n• {x}" for x in nuevo) + "\n\n" if nuevo else " " + n.get("resumen", "")
     avisa(t(f"Me he actualizado a la {v}.", f"I've updated to {v}.") + cuenta + (t(f" He dejado como estaban {tuyos} archivos que habías cambiado tú.", f" I left {tuyos} files you had changed as they were.") if tuyos else "") + app); return True
@@ -285,35 +320,105 @@ def rehaz_app():
         if p.is_file(): f.update(str(p.relative_to(H)).encode() + b"\0" + p.read_bytes())
     with contextlib.suppress(OSError):
         if (H / "dist/fuente.txt").read_text() == f.hexdigest(): return ""
-    dice("construyo la app de Windows"); c, o, e = corre("nice", "-n", "15", "bash", con, plazo=3600)
-    if c: dice((o + e)[-800:]); return t(" La app del PC no he podido prepararla: sigue la de antes.", " I couldn't build the PC app, so you still have the previous one.")
+    dice("construyo la app de Windows"); progreso("instala", 50, t("Preparo la app del ordenador. Son unos minutos…", "Getting the computer app ready. This takes a few minutes…"), 65)
+    c, o = construye(con)
+    if c: dice(o[-800:]); return t(" La app del PC no he podido prepararla: sigue la de antes.", " I couldn't build the PC app, so you still have the previous one.")
     (H / "dist").mkdir(exist_ok=True); (H / "dist/fuente.txt").write_text(f.hexdigest())
+    if CORRIDA.get("de") == "app": return ""   # la app está esperando y se cambia ella ahora mismo
+    if CORRIDA:   # la ha pedido la persona hablando con Jarvis: la app, si está abierta, se cambia ya (con su pantalla de carga)
+        B = CASA / ".cache/jarvis-docs"
+        with contextlib.suppress(OSError, ValueError):
+            if time.time() - float((B / "app-latido").read_text()) < 90:
+                with open(B / "comandos-app.jsonl", "a") as x: x.write(json.dumps({"tipo": "pc", "id": f"act{int(time.time())}", "accion": "actualizar_app", "args": {}, "t": time.time()}) + "\n")
+                return t(" La app del PC se cambia ahora: verás una pantalla con el progreso.", " The PC app is updating now: you'll see a progress screen.")
     return t(" La app del PC se cambiará sola esta noche, o cuando me lo pidas.", " The PC app will update itself tonight, or when you ask me to.")
+
+
+def construye(con):
+    """construir-app.sh, contando por dónde va (escribe «==> 1/3», «2/3», «3/3»)."""
+    o, pasos = [], {"1/3": (55, 70), "2/3": (70, 75), "3/3": (75, 97)}
+    try:
+        with subprocess.Popen(["nice", "-n", "15", "bash", str(con)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, errors="replace") as p:
+            import threading; reloj = threading.Timer(3600, p.kill); reloj.start()
+            for l in p.stdout:
+                o.append(l); m = re.search(r"==> (\d/3)", l)
+                if m and m[1] in pasos: a, b = pasos[m[1]]; progreso("instala", a, t("Preparo la app del ordenador. Son unos minutos…", "Getting the computer app ready. This takes a few minutes…"), b)
+            reloj.cancel()
+        return p.returncode, "".join(o)
+    except OSError as e: return 1, str(e)
+
+
+# ------------------------------------------------------------------ contarle un fallo al desarrollador, solo si la persona quiere
+AVISOS = "https://github.com/AlbertoRSR/jarvis/issues/new"
+def limpio(s):
+    """Fuera todo lo que diga quién es o dónde está: nombre, usuario, equipo, correos, direcciones, carpetas personales y cualquier cosa con pinta de clave."""
+    s = str(s)
+    for a, b in ((str(CASA), "~"), (r"(?i)[A-Z]:\\+Users\\+[^\\\"'<>|\r\n]+", "%USERPROFILE%"), (r"/home/[^/\s]+", "~"), (r"[\w.+-]+@[\w-]+(\.[\w-]+)*", "[correo]"), (r"(?i)\b[\w-]+(\.[\w-]+)*\.ts\.net\b", "[equipo]"),
+                 (r"\b\d{1,3}(\.\d{1,3}){3}\b", lambda m: m[0] if m[0].startswith("127.") else "[ip]"), (r"\b[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){4,7}\b", "[ip]"), (r"(?i)(bearer|token|clave|key|password|secret)\S*\s*[=: ]\s*\S+", r"\1 [quitado]"),
+                 (r"[A-Za-z0-9_\-]{24,}", "[quitado]"), (r"\b\d{7,}\b", "[número]")): s = s.replace(a, b) if a == str(CASA) else re.sub(a, b, s)
+    r = lee(INST / "respuestas.json"); suyos = {platform.node(), CASA.name, *(str(r.get("nombre") or "").split())}
+    for x in sorted((x for x in suyos if len(x) > 2), key=len, reverse=True): s = re.sub(rf"(?i)\b{re.escape(x)}\b", "[persona]", s)
+    return s
+
+
+def fallo_nuevo(donde, que, lineas=(), datos=None):
+    """Guarda el fallo aquí, sin enviarlo. Devuelve la frase con la que se ofrece contarlo ('' si ese mismo ya se ofreció esta semana)."""
+    que = limpio(que)[:300]; firma = hashlib.sha256((donde + re.sub(r"\d+", "", que)).encode()).hexdigest()[:12]
+    FALLOS.mkdir(parents=True, exist_ok=True); FALLOS.chmod(0o700)
+    pon(FALLOS / f"{time.time_ns()}-{firma}.json", {"donde": donde, "que": que, "cuando": time.strftime("%Y-%m-%d %H:%M"), "version": instalada(), "modo": "suscripción" if CLAUDE else "API", "servidor": f"{platform.system()} {platform.release()} · Python {platform.python_version()}",
+                                                         "datos": {limpio(k)[:40]: limpio(v)[:120] for k, v in list((datos or {}).items())[:12]}, "lineas": [limpio(l)[:300] for l in list(lineas)[-60:]]})
+    for v in sorted(FALLOS.glob("*.json"))[:-8]: v.unlink()
+    of = lee(ESTADO).get("ofrecidos") or {}
+    if time.time() - of.get(firma, 0) < 7 * 86400: return ""
+    apunta(ofrecidos={**{k: x for k, x in of.items() if time.time() - x < 30 * 86400}, firma: time.time()})
+    return t(" Si quieres, se lo cuento a quien hace Jarvis para que lo arregle: dime «enséñame el informe del fallo» y lo ves antes. No lleva conversaciones, claves ni tu nombre, y no se envía nada sin tu sí.",
+             " If you like, I can tell Jarvis' developer so it gets fixed: say “show me the failure report” to see it first. It has no conversations, keys or your name, and nothing is sent without your yes.")
+
+
+def informe():
+    """El último fallo, en texto, y un enlace que abre el aviso ya escrito en GitHub. Lo envía la persona, no Jarvis."""
+    f = sorted(FALLOS.glob("*.json")); d = lee(f[-1]) if f else {}
+    if not d: return {"informe": None, "detalle": "No hay ningún fallo apuntado."}
+    x = f"**Qué ha pasado:** {d['que']}\n**Dónde:** {d['donde']} · {d['cuando']}\n**Jarvis:** {d['version']} ({d['modo']}) · {d['servidor']}\n" + "".join(f"**{k}:** {v}\n" for k, v in d["datos"].items())
+    l = d["lineas"]; u = lambda l: AVISOS + "?" + urllib.parse.urlencode({"title": f"Fallo en la {d['version']}: {d['que']}"[:120], "body": x + ("\n```\n" + "\n".join(l) + "\n```\n" if l else "")})
+    corto = list(l)
+    while corto and len(u(corto)) > 6000: corto.pop(0)
+    return {"informe": x + ("\n" + "\n".join(l) if l else ""), "enlace": u(corto), "como": "Enséñale el informe entero y pregúntale si quiere compartirlo. Con su sí, dale el enlace: se abre GitHub con todo escrito y lo envía la persona (hace falta cuenta de GitHub y lo puede leer cualquiera). Si no tiene cuenta, que copie el texto y se lo mande a quien le pasó Jarvis. Tú no lo envías."}
 
 
 # ------------------------------------------------------------------ quién lo pide
 def servicio():
     recupera(); est = lee(ESTADO); pedida = est.get("pedida"); apunta(pedida=None)
     if pedida == "volver": return volver()
+    if pedida: CORRIDA.update(id=est.get("pedida_id"), de=est.get("pedida_desde"))
+    delante = CORRIDA.get("de") == "app"; progreso("instala", 0, t("Busco la versión nueva…", "Looking for the new version…"), 2)
     try: n = busca()
     except Mal as e:
-        dice(str(e))
+        dice(str(e)); progreso("fin", 100, t("No he podido: ", "I couldn't: ") + str(e) + ".", bien=False)
         if pedida: avisa(t("No he podido actualizarme: ", "I couldn't update: ") + str(e) + ".")
         return
     if not n:
-        if pedida: avisa(t(f"Ya tengo la última versión, la {instalada()}.", f"I already have the latest version, {instalada()}."))
+        if pedida and not delante: avisa(t(f"Ya tengo la última versión, la {instalada()}.", f"I already have the latest version, {instalada()}."))
+        progreso("fin", 100, "", bien=True)   # la app mira entonces si ella también lo está
         return
     if not pedida and (modo() == "avisar" or n["necesita"]):
         if est.get("avisada") != n["version"]:
             avisa(t(f"Hay una versión nueva de Jarvis, la {n['version']}. ", f"There's a new version of Jarvis, {n['version']}. ") + n["resumen"] + (t(" Necesita algo de ti: ", " It needs something from you: ") + n["necesita"] if n["necesita"] else "") + t(" ¿La instalo?", " Shall I install it?")); apunta(avisada=n["version"])
         return
     fin = time.time() + float(os.environ.get("JARVIS_ESPERA", 3 * 3600))
-    while por := en_uso(90 if pedida else 600):
-        dice("espero: " + por)
-        if time.time() > fin: return dice("hoy no ha habido un buen momento; mañana lo intento otra vez")
-        time.sleep(float(os.environ.get("JARVIS_PAUSA", 60)))
+    dicho = ""
+    while por := en_uso(20 if delante else 90 if pedida else 600, delante):
+        if por != dicho: dice("espero a que " + por); dicho = por
+        progreso("espera", 0, t("Espero a que ", "Waiting until ") + por + t(". Empiezo solo en cuanto se pueda.", ". I'll start as soon as I can."))
+        if time.time() > fin:
+            progreso("fin", 100, t("No ha habido un buen momento.", "There was no good moment."), bien=False)
+            if pedida: avisa(t(f"No he podido actualizarme: llevo horas esperando a que {por}. Dímelo otra vez cuando quieras.", f"I couldn't update: I've been waiting for hours until {por}. Ask me again whenever you like."))
+            return dice("hoy no ha habido un buen momento; mañana lo intento otra vez")
+        time.sleep(float(os.environ.get("JARVIS_PAUSA", 5 if delante else 30)))
+        if not CORRIDA and lee(ESTADO).get("pedida") == "instalar":   # estaba esperando por su cuenta y ahora se lo pide la persona
+            e = lee(ESTADO); apunta(pedida=None); pedida = "instalar"; CORRIDA.update(id=e.get("pedida_id"), de=e.get("pedida_desde")); delante = CORRIDA["de"] == "app"; fin = time.time() + 3 * 3600
     try: instala(n)
-    except Mal as e: avisa(t("No he instalado la versión nueva: ", "I didn't install the new version: ") + str(e) + ".")
+    except Mal as e: progreso("fin", 100, str(e), bien=False); avisa(t("No he instalado la versión nueva: ", "I didn't install the new version: ") + str(e) + ".")
 
 
 def volver():
@@ -335,15 +440,22 @@ def pedir(a):
     if ac == "estado":
         n = est.get("nueva") or None
         return {"instalada": instalada(), "modo": modo(), "nueva": {k: n[k] for k in ("version", "resumen", "necesita")} if n and num(n["version"]) > num(instalada()) else None,
-                "mirado": time.strftime("%Y-%m-%d %H:%M", time.localtime(est["mirado"])) if est.get("mirado") else "todavía no", "novedades": novedades(CASA / "jarvis-hud/app/novedades.json", "0.0.0", instalada())[:6], "se_puede_volver_a": (est.get("anterior") or {}).get("version")}
+                "mirado": time.strftime("%Y-%m-%d %H:%M", time.localtime(est["mirado"])) if est.get("mirado") else "todavía no", "novedades": novedades(CASA / "jarvis-hud/app/novedades.json", "0.0.0", instalada())[:6], "se_puede_volver_a": (est.get("anterior") or {}).get("version"),
+                **({"progreso": p} if time.time() - (p := lee(PROGRESO)).get("t", 0) < 3600 else {})}
     if ac == "buscar":
         with cerrojo(): busca()
         return pedir({"accion": "estado"})
     if ac in ("instalar", "volver"):
-        apunta(pedida=ac); c, _, e = corre("systemctl", "--user", "start", "--no-block", "jarvis-actualizar.service")
+        i = f"{time.time_ns()}"; apunta(pedida=ac, pedida_id=i, pedida_desde="app" if a.get("desde") == "app" else ""); c, _, e = corre("systemctl", "--user", "start", "--no-block", "jarvis-actualizar.service")
         if c: raise Mal("no he podido ponerlo en marcha: " + e.strip()[:200])
-        return {"hecho": "En marcha. Espera a que terminemos de hablar, se hace solo y avisa por Telegram al acabar."}
-    raise Mal("accion: estado | buscar | instalar | modo (solo o avisar) | volver")
+        return {"hecho": "En marcha. Espera a que terminemos de hablar, se hace solo y avisa por Telegram al acabar.", "id": i}
+    if ac == "informe": return informe()
+    if ac == "fallo":   # lo manda la app: se cerró mal, o no pudo cambiarse. avisar: false = solo apuntarlo
+        l = a.get("lineas") if isinstance(a.get("lineas"), list) else []; d = a.get("datos") if isinstance(a.get("datos"), dict) else {}
+        of = fallo_nuevo("app", str(a.get("que") or "sin detalles"), l, d)
+        if of and a.get("avisar"): avisa(t("La app del ordenador ha tenido un problema: ", "The computer app had a problem: ") + limpio(a.get("que"))[:200] + "." + of)
+        return {"apuntado": True}
+    raise Mal("accion: estado | buscar | instalar | modo (solo o avisar) | volver | informe")
 
 
 @contextlib.contextmanager

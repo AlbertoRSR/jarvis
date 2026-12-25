@@ -306,7 +306,9 @@ Electron 33 para Windows (`hud/app/`, versión en `package.json`). Dependencias:
 
 | Archivo | Qué hace |
 |---|---|
-| `main.js` | Proceso principal: ventana flotante, túnel SSH, contraseña del puente, llamadas al puente, cola de órdenes del PC, actualización automática. |
+| `main.js` | Proceso principal: ventana flotante, túnel SSH, contraseña del puente, llamadas al puente, cola de órdenes del PC. |
+| `actualizador.js`, `carga/` | Cambio de versión de la app: descarga, pantalla con el progreso (un segundo proceso mientras la app está cerrada), PowerShell que cambia las carpetas, y vuelta atrás. |
+| `fallos.js` | Apunta en el servidor los fallos de la app, solo con datos técnicos. |
 | `preload.js` | Puente seguro entre la interfaz y el proceso principal (solo expone funciones concretas). |
 | `pc.js` | Órdenes del PC (nivel 1), con PowerShell fijo; gestos de juego con `SendInput`. |
 | `ligero.js` | Arranque: si la app se cerró bien (si no, modo seguro) y si la gráfica puede con el aspecto completo. |

@@ -211,7 +211,7 @@ Once a day, Jarvis checks GitHub for a new published version. During installatio
 To change it, tell Jarvis ("ask me before updating") or use the app's icon, **Actualizaciones**. You can also say "update yourself" or "go back to the previous version".
 
 - **It only installs versions signed** with this project's key. Without that signature it doesn't install it and lets you know. It never installs one older than yours.
-- **It doesn't interrupt you:** it waits until you're not talking to it or using the PC, and no task is running.
+- **It doesn't interrupt you:** it waits until you're not talking to it or using the PC, and no task is running. Chats can stay open all the time: it only waits if one is working. If you press **Instalar** in the app, it doesn't mind you using the PC.
 - **It leaves your things alone:** your keys, instructions, memory, agents and office stay, and so does any Jarvis file you've changed. The list of files it left is in `propio/instalacion/conservados.txt`, inside `~/.hermes` or `~/.jarvis`.
 - **It can go back:** it keeps a copy, checks that everything responds and, if anything fails, restores the previous version and tells you.
 - **If it needs something from you** (a permission, a key, spending money), it stops and asks.

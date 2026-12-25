@@ -267,6 +267,14 @@ def _fin(a):
     raise SystemExit(0)
 
 
+def carpetas_en_ajustes(c, f):
+    """Las carpetas a las que tiene acceso van en sus ajustes. Con --add-dir, Claude Code pregunta por cada una cada vez que se abre, y el chat
+    se quedaba parado hasta que alguien contestara. Estas ya las eligió la persona al crear el agente o al cambiarlo."""
+    aj = c / ".claude" / "settings.local.json"; x = lee(aj); p = x.setdefault("permissions", {}); puestas = c / ".agente" / "carpetas-puestas.json"
+    antes = set(lee(puestas).get("carpetas", [])); suyas = [d for d in p.get("additionalDirectories", []) if d not in antes and d not in f.get("carpetas", [])]
+    p["additionalDirectories"] = suyas + list(f.get("carpetas", [])); guarda(aj, x); guarda(puestas, {"carpetas": f.get("carpetas", [])})
+
+
 def abrir(a):
     """La misma conversación, en directo. Con Claude Code y suscripción, además sale en la app de Claude (Remote Control)."""
     if not os.environ.get("JARVIS_CHAT") and encendido(a.nombre): os.execvp("tmux", ["tmux", "-L", f"jarvis-chat-{a.nombre}", "attach", "-t", "chat"])
@@ -284,7 +292,7 @@ def abrir(a):
             s = str(uuid.uuid4()); f["sesion"] = s; guarda(c / ".agente" / "ficha.json", f); o = ["--session-id", s]
         else: o = ["--resume", s]
         o += ["--permission-mode", {"leer": "manual", "editar": "acceptEdits", "programas": "auto"}[f["permiso"]], "--remote-control", a.nombre.capitalize(), "-n", a.nombre.capitalize()]
-        if f.get("carpetas"): o += ["--add-dir", *f["carpetas"]]
+        carpetas_en_ajustes(c, f)
     elif m == "codex": o = (["resume", s] if s else []) + ["-s", "workspace-write"]
     else: o = ["--resume", s] if s else []
     os.chdir(c); os.execve(exe, [exe, *o], motores.entorno(m))
@@ -308,7 +316,7 @@ def listar(_a):
     for n in nombres():
         f = lee(RAIZ / n / ".agente" / "ficha.json"); r = respuestas(n); u = lee(r[-1]) if r else {}
         out.append({"nombre": n, "para": f.get("para", "")[:200], "motor": f.get("motor"), "permiso": f.get("permiso"),
-                    "en_la_app": encendido(n), "espera_respuesta": encendido(n) and preguntando(n), "estado": "trabajando" if ocupado(n) else ("en pausa" if f.get("pausa") else "libre"),
+                    "en_la_app": encendido(n), "espera_respuesta": (p := encendido(n) and preguntando(n)), "estado": "parado: espera que alguien conteste en su pantalla" if p else "trabajando" if ocupado(n) else ("en pausa" if f.get("pausa") else "libre"),
                     "horario": f.get("horario") or "", "ultima_respuesta": (u.get("respuesta") or u.get("error") or "")[:300], "cuando": u.get("fin", "")})
     return {"agentes": out, "motores_instalados": motores.instalados(), "motor_por_defecto": motores.motor_por_defecto()}
 

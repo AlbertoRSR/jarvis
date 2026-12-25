@@ -1,6 +1,6 @@
 {
- "resumen": "Jarvis vuelve a ser transparente, puede mirar tu pantalla aunque Windows tenga puesto su control de aplicaciones, y la app ya no se bloquea al instalarla. Y desde ahora te contaré qué cambia en cada actualización, con palabras normales.",
- "resumen_en": "Jarvis is see-through again, can look at your screen even with Smart App Control on, and the app is no longer blocked when you install it. From now on I'll also tell you what changes in each update, in plain words.",
+ "resumen": "Pantalla de carga al actualizar la app, se actualiza aunque los chats estén abiertos y se recupera sola si se queda bloqueada.",
+ "resumen_en": "Progress screen when the app updates, updates even with chats open, and recovers by itself if it freezes.",
  "necesita": "",
  "necesita_en": ""
 }

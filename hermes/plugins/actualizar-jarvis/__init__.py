@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 PROGRAMA = Path.home() / ".local/share/jarvis-actualizar/actualizar.py"
-EJEMPLOS = {"actualizar_jarvis": ["¿Hay una versión nueva de Jarvis?", "¿Qué hay de nuevo?", "Actualízate", "Avísame antes de actualizarte", "Vuelve a la versión anterior"]}
+EJEMPLOS = {"actualizar_jarvis": ["¿Hay una versión nueva de Jarvis?", "¿Qué hay de nuevo?", "Actualízate", "Avísame antes de actualizarte", "Vuelve a la versión anterior", "Enséñame el informe del fallo"]}
 
 SCHEMA = {
     "name": "actualizar_jarvis",
@@ -15,10 +15,11 @@ SCHEMA = {
         "- buscar: mira ahora si hay una nueva.\n"
         "- instalar: solo cuando Tony diga que sí. Si la nueva necesita algo suyo («necesita»), cuéntaselo antes. Se hace cuando terminéis de hablar y avisa por Telegram.\n"
         "- modo (modo: solo | avisar): actualizarse solo, o preguntar cada vez.\n"
-        "- volver: a la versión anterior, si la nueva no le va bien."
+        "- volver: a la versión anterior, si la nueva no le va bien.\n"
+        "- informe: el último fallo (al actualizar, o la app que se cerró mal), sin datos personales, y un enlace para contárselo a quien hace Jarvis. Enséñaselo entero ANTES y dale el enlace solo si dice que sí; lo envía la persona, tú no."
     ),
     "parameters": {"type": "object", "properties": {
-        "accion": {"type": "string", "enum": ["estado", "buscar", "instalar", "modo", "volver"]},
+        "accion": {"type": "string", "enum": ["estado", "buscar", "instalar", "modo", "volver", "informe"]},
         "modo": {"type": "string", "enum": ["solo", "avisar"]}}, "required": ["accion"], "additionalProperties": False},
 }
 

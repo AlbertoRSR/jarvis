@@ -208,7 +208,7 @@ Una vez al día, Jarvis mira en GitHub si hay una versión publicada nueva. En l
 Para cambiarlo, díselo («avísame antes de actualizarte») o usa el icono de la app, **Actualizaciones**. También puedes decirle «actualízate» o «vuelve a la versión anterior».
 
 - **Solo instala versiones firmadas** con la clave de este proyecto. Sin esa firma, no la instala y te avisa. Tampoco instala una más antigua que la tuya.
-- **No te interrumpe:** espera a que no estés hablando con él, ni con el PC, ni haya un encargo en marcha.
+- **No te interrumpe:** espera a que no estés hablando con él, ni con el PC, ni haya un encargo en marcha. Los chats pueden estar siempre abiertos: solo espera si alguno está trabajando. Si pulsas **Instalar** en la app, no le importa que estés usando el PC.
 - **No pisa lo tuyo:** tus claves, instrucciones, memoria, agentes y oficina se quedan, y también cualquier archivo de Jarvis que hayas cambiado. La lista de los que ha dejado está en `propio/instalacion/conservados.txt`, dentro de `~/.hermes` o `~/.jarvis`.
 - **Sabe volver atrás:** guarda una copia, comprueba que todo responde y, si algo falla, deja la versión de antes y te lo dice.
 - **Si necesita algo de ti** (un permiso, una clave, gastar dinero), para y te pregunta.

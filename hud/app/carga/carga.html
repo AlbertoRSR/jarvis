@@ -1,0 +1,16 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"><title>Jarvis</title><style>
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;background:#04080d;color:#dff7ff;font:15px/1.45 "Segoe UI",system-ui,sans-serif;user-select:none;cursor:default}
+body{border:1px solid #17455a;padding:26px 30px;display:flex;flex-direction:column;align-items:center;-webkit-app-region:drag}
+.aro{position:relative;width:132px;height:132px;flex:none}.aro svg{width:100%;height:100%;transform:rotate(-90deg)}circle{fill:none;stroke-width:7}.f{stroke:#0e2a38}.v{stroke:#35d6ff;stroke-linecap:round;stroke-dasharray:364.4;stroke-dashoffset:364.4;transition:stroke-dashoffset .4s}
+#n{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;font-weight:600;font-variant-numeric:tabular-nums}
+h1{font-size:18px;font-weight:600;margin:18px 0 6px;text-align:center}p{color:#9cc3d1;text-align:center;max-width:380px;min-height:44px}
+button{-webkit-app-region:no-drag;margin-top:auto;background:#0b2230;border:1px solid #2a7f9d;color:#dff7ff;font:inherit;padding:8px 18px;border-radius:8px;cursor:pointer}button:hover,button:focus-visible{background:#123a50;outline:none}[hidden]{display:none}
+</style></head><body><div class="aro" role="progressbar" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 132 132"><circle class="f" cx="66" cy="66" r="58"/><circle class="v" cx="66" cy="66" r="58"/></svg><div id="n">0 %</div></div>
+<h1 id="t"></h1><p id="d"></p><button id="b" hidden></button><script>
+// pon({pct, hasta, titulo, texto, boton}): «pct» es lo ya hecho; mientras dura el paso, se acerca despacio a «hasta» sin llegar. Nunca retrocede.
+let va = 0, hasta = 0; const $ = x => document.getElementById(x)
+function pinta() { const n = Math.floor(va); $('n').textContent = n + ' %'; document.querySelector('.v').style.strokeDashoffset = 364.4 * (1 - va / 100); document.querySelector('.aro').setAttribute('aria-valuenow', n) }
+function pon(x) { if (x.pct != null) { va = Math.max(va, x.pct); hasta = Math.max(va, x.hasta || x.pct) } if (x.titulo != null) $('t').textContent = x.titulo; if (x.texto != null) $('d').textContent = x.texto; $('b').hidden = !x.boton; if (x.boton) $('b').textContent = x.boton; pinta() }
+setInterval(() => { if (va < hasta) { va += (hasta - va) * 0.012; pinta() } }, 250)
+$('b').onclick = () => window.open('https://jarvis.invalid/boton')
+</script></body></html>

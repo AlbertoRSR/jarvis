@@ -1,4 +1,22 @@
 {
+ "1.7.2": {
+  "es": [
+   "Al actualizar la app verás una pantalla que dice por dónde va y el tanto por ciento. Mientras tanto la app no se puede tocar, y al terminar se abre sola.",
+   "Ya no hace falta cerrar los chats para que me actualice: pueden estar siempre abiertos. Solo espero si alguno está trabajando en ese momento.",
+   "Con pulsar «Instalar» una vez se pone todo al día: yo y la app del ordenador.",
+   "Si la app nueva se queda bloqueada al abrirse, se cierra y se vuelve a abrir sola. Si aun así no funciona, vuelve la versión anterior.",
+   "El chat del Programador ya no se queda parado preguntando por sus carpetas cada vez que se enciende.",
+   "Si algo falla, te preguntaré si quieres contárselo a quien me hace. Antes te enseño qué se compartiría, y sin tu sí no se envía nada."
+  ],
+  "en": [
+   "When the app updates you'll see a screen with what it's doing and the percentage. You can't touch the app meanwhile, and it reopens by itself when it's done.",
+   "You no longer have to close the chats for me to update: they can stay open all the time. I only wait if one of them is working right then.",
+   "Press “Install” once and everything gets updated: me and the computer app.",
+   "If the new app freezes when it opens, it closes and reopens by itself. If it still doesn't work, the previous version comes back.",
+   "The Programmer chat no longer gets stuck asking about its folders every time it starts.",
+   "If something fails, I'll ask whether you want to tell the person who makes me. You'll see what would be shared first, and nothing is sent without your yes."
+  ]
+ },
  "1.7.1": {
   "es": [
    "La ventana de Jarvis vuelve a ser transparente, también en ordenadores sencillos: en pequeño ves solo el círculo, y en grande ves tu pantalla detrás. Si la prefieres opaca: icono junto al reloj, Aspecto.",

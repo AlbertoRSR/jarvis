@@ -912,7 +912,7 @@ ipcMain.on('capacidades:toggle', () => toggleCapacidades())
 ipcMain.on('capacidades:close', () => { if (capWin && !capWin.isDestroyed()) capWin.close() })
 ipcMain.on('chats:close', () => { if (chatsWin && !chatsWin.isDestroyed()) chatsWin.close() })
 
-function send(channel, payload) { if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
+function send(channel, payload) { if (channel === 'command' && actualizador.bloqueada()) return; if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
 
 function trayIcon() {
   // Icono de anillo cian dibujado en un PNG de 32x32 incluido en assets.
@@ -990,9 +990,10 @@ async function actualizaciones(pedido, ver) {
   if (r.modo) { cfg.actualizar = r.modo; saveConfig(); const m = menuBandeja?.getMenuItemById('act-' + r.modo); if (m) m.checked = true }
   if (r.error && pedido) return dialog.showMessageBox({ type: 'warning', title: 'Actualizaciones', message: 'No he podido', detail: String(r.error).slice(0, 300) })
   if (!ver) return
+  if (!r.nueva) { const s = await estadoVersion().catch(() => null); if (s?.datos?.hay_nueva) r = { nueva: { version: s.datos.servidor, resumen: 'El servidor ya la tiene; falta cambiar la app de este ordenador.' } } }
   const n = r.nueva, x = await dialog.showMessageBox({ type: 'info', title: 'Actualizaciones', message: n ? `Hay una versión nueva: la ${n.version}` : `Tienes la última versión: la ${r.instalada}`,
     detail: n ? [n.resumen, n.necesita && 'Necesita algo de ti: ' + n.necesita].filter(Boolean).join('\n\n').slice(0, 700) : '', buttons: n ? ['Instalar', 'Ahora no'] : ['Vale'], cancelId: n ? 1 : 0 })
-  if (n && x.response === 0) actualizaciones({ accion: 'instalar' })
+  if (n && x.response === 0) actualizador.todo()
 }
 
 // Lo nuevo, contado en lenguaje normal: una vez después de actualizarse, y cuando se quiera desde el icono. Sale de novedades.json.
@@ -1154,11 +1155,8 @@ ipcMain.on('hud:talking', (_e, v) => {
 })
 
 // ---------------------------------------------------------------- actualización automática (a petición y de noche)
-// La app se baja la versión nueva del puente, comprueba su huella y deja a un script de PowerShell la instalación:
-// espera a que esta app se cierre, aparta la carpeta actual a «<carpeta>.anterior», descomprime la nueva en su sitio
-// y la arranca. Si la nueva se cierra sola al arrancar, vuelve a la anterior. Los ajustes (config.json) están en
-// %APPDATA% y no se tocan. Nunca en mitad de una llamada.
-let actualizacionPendiente = null, actualizando = false
+// Todo el trabajo está en actualizador.js. Nunca en mitad de una llamada.
+let actualizacionPendiente = null
 const vnum = v => String(v || '0').split(/[.-]/).map(n => parseInt(n, 10) || 0) // admite 0.9.18.2 / 0.9.18-2
 function masNueva(a, b) { const x = vnum(a), y = vnum(b); for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false }
 async function estadoVersion() {
@@ -1174,126 +1172,22 @@ async function pedirActualizacion(quien) {
   setTimeout(() => actualizar(quien), 1500)
   return { ok: true, detalle: `Me actualizo ya a la ${s.version}: me reinicio y vuelvo en unos segundos` }
 }
-const ACTUALIZAR_PS1 = String.raw`param([int]$pidViejo, [string]$zip, [string]$dir, [string]$exe, [string]$log)
-function L($m) { Add-Content -Path $log -Value ((Get-Date -Format 's') + ' ' + $m) -Encoding UTF8 }
-try { Wait-Process -Id $pidViejo -Timeout 20 -ErrorAction SilentlyContinue } catch {}
-Start-Sleep -Seconds 2
-# 1.6.6: si la versión anterior (o cualquier resto suyo) sigue abierta, se cierra a la fuerza ANTES de instalar y arrancar la nueva
-$nombre = [IO.Path]::GetFileNameWithoutExtension($exe)
-$restos = @(Get-Process -Name $nombre -ErrorAction SilentlyContinue)
-if ($restos.Count -gt 0) {
-  L ('la versión anterior seguía abierta (' + $restos.Count + ' procesos): la cierro a la fuerza')
-  $restos | Stop-Process -Force -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 4
-}
-$anterior = $dir + '.anterior'; $tmp = $dir + '.nueva'
-try {
-  if (-not (Test-Path -LiteralPath $tmp)) { Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force } # normalmente ya viene descomprimida
-  $nueva = Get-ChildItem -LiteralPath $tmp -Directory | Select-Object -First 1
-  if (-not $nueva -or -not (Test-Path (Join-Path $nueva.FullName $exe))) { throw 'el paquete no trae la app' }
-  if (Test-Path -LiteralPath $anterior) { Remove-Item -LiteralPath $anterior -Recurse -Force }
-  $ok = $false
-  for ($i = 0; $i -lt 15 -and -not $ok; $i++) { try { Move-Item -LiteralPath $dir -Destination $anterior -ErrorAction Stop; $ok = $true } catch { Start-Sleep -Seconds 2 } }
-  if (-not $ok) { throw 'no pude apartar la versión actual (¿sigue abierta?)' }
-  Move-Item -LiteralPath $nueva.FullName -Destination $dir -ErrorAction Stop
-  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
-  L 'instalada la versión nueva'
-  try { Get-ChildItem -LiteralPath (Split-Path -Parent $zip) -Filter 'JarvisHUD-v*.zip' | Where-Object { $_.FullName -ne $zip } | Remove-Item -Force -ErrorAction SilentlyContinue } catch {} # 1.6.6: no acumular paquetes viejos (225 MB cada uno)
-} catch {
-  L ('fallo al instalar: ' + $_)
-  if ((-not (Test-Path -LiteralPath $dir)) -and (Test-Path -LiteralPath $anterior)) { Move-Item -LiteralPath $anterior -Destination $dir }
-  Start-Process (Join-Path $dir $exe); exit 1
-}
-$p = $null; try { $p = Start-Process (Join-Path $dir $exe) -PassThru -ErrorAction Stop } catch { L ('Windows no deja abrir la versión nueva: ' + $_) }
-if ($p) { Start-Sleep -Seconds 45 }
-if (-not $p -or $p.HasExited) {
-  L 'la versión nueva se cerró al arrancar: vuelvo a la anterior'
-  if (Test-Path -LiteralPath ($dir + '.rota')) { Remove-Item -LiteralPath ($dir + '.rota') -Recurse -Force }
-  Move-Item -LiteralPath $dir -Destination ($dir + '.rota'); Move-Item -LiteralPath $anterior -Destination $dir; Start-Process (Join-Path $dir $exe)
-} else { L 'la versión nueva sigue en marcha' }
-`
-function bajarA(ruta, destino, timeoutMs = 900000) {
-  return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: cfg.localBridgePort, path: ruta, method: 'GET', timeout: timeoutMs, headers: { Authorization: `Bearer ${token}` } }, res => {
-      if (res.statusCode !== 200) { res.resume(); return reject(new Error(`HTTP ${res.statusCode}`)) }
-      const out = fs.createWriteStream(destino); res.pipe(out); out.on('finish', () => resolve(destino)); out.on('error', reject)
-    })
-    req.on('timeout', () => req.destroy(new Error('tiempo de espera agotado'))); req.on('error', reject); req.end()
-  })
-}
-async function actualizar(quien) {
-  if (actualizando) return
-  actualizando = true; actualizacionPendiente = null
-  try {
-    const s = await bridge('GET', '/app/version', null, 30000)
-    if (!masNueva(s.version, app.getVersion())) return
-    const dirTmp = path.join(os.tmpdir(), 'jarvis-hud'); fs.mkdirSync(dirTmp, { recursive: true })
-    const zip = path.join(dirTmp, `JarvisHUD-v${s.version}.zip`)
-    const huella = async f => { const h = crypto.createHash('sha256'); await new Promise((ok, ko) => fs.createReadStream(f).on('data', d => h.update(d)).on('end', ok).on('error', ko)); return h.digest('hex') }
-    if (!fs.existsSync(zip) || await huella(zip) !== s.sha256) { // si ya estaba bajada (se interrumpió), no se repite
-      log(`actualizar (${quien}): bajando la ${s.version}`)
-      await bajarA(`/app/descargar-version?v=${encodeURIComponent(s.version)}`, zip)
-      if (await huella(zip) !== s.sha256) throw new Error('la descarga llegó dañada (huella distinta)')
-    }
-    const dir = path.dirname(process.execPath), exe = path.basename(process.execPath)
-    // Se descomprime AHORA, con la app aún funcionando (225 MB tardan un rato); al cerrarse solo queda cambiar carpetas.
-    // 0.9.19: si ya se descomprimió ESTE mismo paquete (p. ej. empezó una llamada justo después), no se repite (eran 1-3 min).
-    const marca = path.join(dir + '.nueva', '.paquete')
-    let lista = false; try { lista = fs.readFileSync(marca, 'utf8') === s.sha256 } catch { /* no estaba */ }
-    if (!lista) {
-      fs.rmSync(dir + '.nueva', { recursive: true, force: true })
-      log(`actualizar: descomprimiendo la ${s.version}`)
-      // tar.exe (viene con Windows 10/11) descomprime en segundos; Expand-Archive tardó 14 min el 5/12. Si tar falla, el de antes.
-      fs.mkdirSync(dir + '.nueva', { recursive: true })
-      const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
-      const conTar = () => new Promise((ok, ko) => execFile(tar, ['-xf', zip, '-C', dir + '.nueva'], { timeout: 10 * 60000, windowsHide: true },
-        err => err ? ko(err) : ok()))
-      const conPS = () => new Promise((ok, ko) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-        `Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${(dir + '.nueva').replace(/'/g, "''")}' -Force`],
-        { timeout: 20 * 60000, windowsHide: true }, err => err ? ko(new Error('no pude descomprimir: ' + err.message.slice(0, 200))) : ok()))
-      const t0 = Date.now()
-      try { await conTar() } catch (e) { log('actualizar: tar falló (' + String(e.message).slice(0, 120) + '); pruebo con Expand-Archive'); await conPS() }
-      log(`actualizar: descomprimida en ${Math.round((Date.now() - t0) / 1000)} s`)
-      fs.writeFileSync(marca, s.sha256)
-    }
-    if (talking) { actualizacionPendiente = quien; actualizando = false; log('actualizar: preparada; espero a que cuelgue'); return } // empezó una llamada mientras
-    const ps1 = path.join(dirTmp, 'actualizar.ps1'); fs.writeFileSync(ps1, '\ufeff' + ACTUALIZAR_PS1, 'utf8')
-    fs.writeFileSync(path.join(path.dirname(dir), 'Volver a la versión anterior de Jarvis HUD.cmd'),
-      `@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name '${path.parse(exe).name}' -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2; $d='${dir}'; if (Test-Path ($d+'.anterior')) { Move-Item $d ($d+'.rota') -Force; Move-Item ($d+'.anterior') $d; Start-Process (Join-Path $d '${exe}') } else { Write-Host 'No hay versión anterior guardada' ; pause }"\r\n`)
-    // 0.9.18.5: el instalador lo crea WINDOWS (WMI, Win32_Process.Create), no esta app. Lanzado como hijo nuestro,
-    // Windows lo mataba al cerrarse la app (job object de Electron): el 6/12 el ayudante del PC vio que actualizar.ps1
-    // ni siquiera llegó a arrancar. Un proceso creado por WMI no pertenece a nuestro trabajo y sobrevive al cierre.
-    const q = s2 => "'" + String(s2).replace(/'/g, "''") + "'"
-    const linea = `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${ps1}" ${process.pid} "${zip}" "${dir}" "${exe}" "${path.join(dirTmp, 'actualizar.log')}"`
-    const pidInstalador = await new Promise(ok => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      // 1.6.6: ventana del instalador oculta de verdad (ShowWindow = 0); si Windows no acepta esa opción, como antes
-      `$c = ${q(linea)}; try { $si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $c; ProcessStartupInformation = $si } -ErrorAction Stop } catch { $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $c } }; "$($r.ReturnValue) $($r.ProcessId)"`],
-      { timeout: 30000, windowsHide: true }, (err, out) => ok(err ? 'error ' + err.message.slice(0, 120) : String(out || '').trim())))
-    log(`actualizar: instalador creado por Windows (${pidInstalador})`)
-    if (!/^0 \d+/.test(pidInstalador)) { // no se pudo: mejor no cerrarse y dejar la app funcionando
-      actualizando = false; log('actualizar: no pude lanzar el instalador; sigo con la versión actual'); return
-    }
-    try { require('./manos').parar() } catch { /* nada */ }
-    pc.parar() // que no quede ningún PowerShell nuestro con la carpeta abierta (6/12: impidió instalar la 0.9.18.3)
-    log(`actualizar: instalador lanzado (${s.version}); me cierro`)
-    cfg.vieneDe = app.getVersion(); saveConfig()
-    // 1.6.6 (20/12): cierre DURO. Con app.quit() la versión vieja a veces no terminaba de cerrarse (seguía con los puertos y la
-    // carpeta de datos cogidos), la nueva arrancaba encima y el PC entero se quedaba colgado. Se destruyen las ventanas y se sale ya.
-    quitting = true
-    try { tunnel && tunnel.kill() } catch { /* ya cerrado */ }
-    setTimeout(() => {
-      try { BrowserWindow.getAllWindows().forEach(w => { try { w.destroy() } catch { /* nada */ } }) } catch { /* nada */ }
-      setTimeout(() => { try { app.exit(0) } catch { /* nada */ } process.exit(0) }, 400)
-    }, 600)
-    setTimeout(() => process.exit(0), 4000) // por si algo de lo anterior se queda esperando
-  } catch (e) {
-    log('actualizar: ' + e.message); actualizando = false
-  }
+const fallos = require('./fallos').crear({ bridge, log, logPath, cfg, guarda: saveConfig })
+const actualizador = require('./actualizador').crear({
+  bridge, log, cfg, get token() { return token }, masNueva, guarda: guardaYa, win: () => win, tray: () => tray, menu: () => menuBandeja, icono: trayIcon, atajos: () => atajos(), hablando: () => talking, marcarBien: () => { quitting = true; seguro.bien() },
+  oido: si => { const m = menuBandeja?.items.find(x => x.label.startsWith('Escucha de')); if (!m || m.checked) win.webContents.send('command', si ? 'wake-on' : 'wake-off') },
+  cerrarAyudas: () => { for (const f of [() => tunnel && tunnel.kill(), () => require('./manos').parar(), () => pc.parar()]) try { f() } catch { /* ya cerrado */ } },
+  fallo: (donde, que) => fallos.manda('no se pudo actualizar la app: ' + que, true)
+})
+let atajos = () => {}
+const actualizar = async (quien, de) => {
+  if (talking) { actualizacionPendiente = quien; return }
+  actualizacionPendiente = null; await actualizador.actualizar(quien, de)
 }
 // De noche (3:00-6:00), si hay versión nueva, el PC lleva 20 min sin usarse y no hay llamada ni mapa abierto.
 setInterval(async () => {
   const h = new Date().getHours()
-  if (h < 3 || h >= 6 || talking || actualizando || !tunnelUp || (mapaWin && !mapaWin.isDestroyed())) return
+  if (h < 3 || h >= 6 || talking || actualizador.enMarcha() || !tunnelUp || (mapaWin && !mapaWin.isDestroyed())) return
   if (powerMonitor.getSystemIdleTime() < 20 * 60) return
   try { const s = await bridge('GET', '/app/version', null, 30000); if (masNueva(s.version, app.getVersion())) actualizar('noche') } catch { /* sin conexión: otra vez será */ }
 }, 15 * 60000)
@@ -1322,12 +1216,16 @@ if (!PRIMERA) {
     allowMedia()
     applyAutostart()
     await createWindow()
-    globalShortcut.register('CommandOrControl+Alt+J', () => { win.show(); send('command', 'toggle-size') })
-    globalShortcut.register('CommandOrControl+Alt+G', () => { win.show(); send('command', 'toggle-grande') })
-    globalShortcut.register('CommandOrControl+Alt+Space', () => { win.show(); send('command', 'talk-toggle') })
-    globalShortcut.register('CommandOrControl+Alt+O', () => toggleOffice())
-    globalShortcut.register('CommandOrControl+Alt+M', () => toggleMapa())
-    globalShortcut.register('CommandOrControl+Alt+H', () => toggleChats())
+    atajos = () => {   // al actualizar se quitan, y si no sale bien se vuelven a poner
+      globalShortcut.register('CommandOrControl+Alt+J', () => { win.show(); send('command', 'toggle-size') })
+      globalShortcut.register('CommandOrControl+Alt+G', () => { win.show(); send('command', 'toggle-grande') })
+      globalShortcut.register('CommandOrControl+Alt+Space', () => { win.show(); send('command', 'talk-toggle') })
+      globalShortcut.register('CommandOrControl+Alt+O', () => toggleOffice())
+      globalShortcut.register('CommandOrControl+Alt+M', () => toggleMapa())
+      globalShortcut.register('CommandOrControl+Alt+H', () => toggleChats())
+    }
+    atajos()
+    require('./actualizador').viva(log); setTimeout(() => fallos.revisa(seguro.mal), 8000)
     startTunnel()
     connectLoop()
     if (!cfg.grafica && process.platform === 'win32') setTimeout(() => require('./ligero').mirarGrafica().then(g => {

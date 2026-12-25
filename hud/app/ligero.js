@@ -9,6 +9,7 @@ function sesion(dir, app) {
   const f = path.join(dir, 'sesion.json')
   let antes = null, con3d = false
   try { antes = JSON.parse(fs.readFileSync(f, 'utf8')) } catch { /* primera vez */ }
+  try { fs.unlinkSync(path.join(dir, 'actualizar', 'limpio.txt')); antes = null } catch { /* no venimos de una actualización que la haya cerrado a la fuerza */ }
   const pon = limpio => { try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(f, JSON.stringify({ t: Date.now(), limpio, con3d })) } catch { /* sin disco no hay marca */ } }
   const bien = () => pon(true)
   pon(false)
